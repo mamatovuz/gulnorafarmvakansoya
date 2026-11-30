@@ -15,7 +15,7 @@ from aiogram.filters import StateFilter
 from database import queries as q
 from database.db import (
     ROLE_HR, ROLE_ADMIN, ROLE_MANAGER, ROLE_DIRECTOR, ROLE_PHARMACIST,
-    ROLE_EMPLOYEE, ROLE_TECH,
+    ROLE_EMPLOYEE, ROLE_TECH, ROLE_ACCOUNTANT,
 )
 from states import StaffReg, StaffRegRejectForm
 import keyboards as kb
@@ -33,6 +33,8 @@ ROLE_LABELS = {
     ROLE_MANAGER: "🏢 Filial rahbari",
     ROLE_PHARMACIST: "💊 Farmatsevt",
     ROLE_DIRECTOR: "👔 Direktor",
+    ROLE_ACCOUNTANT: "🧮 Moliya bo'limi",
+    ROLE_HR: "🧑‍💼 HR bo'limi",
     ROLE_TECH: "🔧 Texnik xodim",
     ROLE_EMPLOYEE: "👷 Xodim",
 }
@@ -596,11 +598,26 @@ async def sr_confirm_cancel(call: CallbackQuery, state: FSMContext):
 async def sr_confirm(call: CallbackQuery, state: FSMContext, bot: Bot):
     data = await state.get_data()
     if not data.get("full_name"):
+        await state.clear()
+        try:
+            await call.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        if await q.get_employee_profile_by_tg(call.from_user.id):
+            # Mavjud xodim (ma'lumot yangilash) — «🔄 Yangilash» tugmasi bilan
+            # qaytadan boshlaydi («Gulnora Farm hodimi» tugmasi unda yo'q).
+            await call.answer(
+                "⏳ Anketa ma'lumotlari saqlanmagan. Iltimos, qaytadan to'ldiring.",
+                show_alert=True,
+            )
+            await call.message.answer(
+                PROFILE_UPDATE_NOTICE, reply_markup=kb.profile_update_start_kb()
+            )
+            return
         await call.answer(
             "⏳ Sessiya tugagan. «🏢 Gulnora Farm hodimi» orqali qaytadan boshlang.",
             show_alert=True,
         )
-        await state.clear()
         return
     user = await q.get_user(call.from_user.id)
     passport_files = data.get("passport_files") or []
@@ -659,6 +676,12 @@ async def sr_confirm(call: CallbackQuery, state: FSMContext, bot: Bot):
     hr_ids = await q.all_user_tg_ids(role=ROLE_HR)
     admin_ids = await q.all_user_tg_ids(role=ROLE_ADMIN)
     header = "🔔 <b>Yangi xodim so'rovi (Gulnora Farm hodimi)!</b>\n\n"
+    if reg.get("role") == ROLE_HR:
+        header += (
+            "⚠️ <b>Diqqat: HR bo'limi tanlangan.</b> Tasdiqlansa, bu foydalanuvchiga "
+            "<b>HR paneli</b> (xodim ma'lumotlari, tasdiqlash huquqlari) ochiladi. "
+            "Shaxsini tekshirib tasdiqlang.\n\n"
+        )
     await broadcast_request(
         bot, "staff_reg", rid, set(hr_ids + admin_ids),
         header + staff_reg_text(full),

@@ -888,6 +888,7 @@ def profile_update_scope_kb():
     b.button(text="👥 Barcha xodimlardan", callback_data="profupd_scope:all")
     b.button(text="🏢 Filial bo'yicha", callback_data="profupd_scope:branch")
     b.button(text="👤 Bitta xodimdan", callback_data="profupd_scope:one")
+    b.button(text="🧑‍💼 HR xodimlaridan", callback_data="profupd_scope:hr")
     b.button(text="❌ Bekor qilish", callback_data="profupd_no")
     b.adjust(1)
     return b.as_markup()
@@ -2468,11 +2469,12 @@ def branches_manage_kb(branches):
     b = InlineKeyboardBuilder()
     b.button(text="➕ Filial qo'shish", callback_data="br_add")
     b.button(text="📍 Koordinatalarni sozlash", callback_data="br_locmenu")
+    b.button(text="📋 Dam olish hisobotiga kiradigan filiallar", callback_data="br_dorep")
     for br in branches:
         geo = "📍" if br.get("latitude") is not None else "❌"
         b.button(text=f"✏️ {geo} {br['name']}", callback_data=f"br_edit:{br['id']}")
         b.button(text="🗑", callback_data=f"br_del:{br['id']}")
-    b.adjust(2)
+    b.adjust(2, 1, *([2] * len(branches)))
     return b.as_markup()
 
 
@@ -2532,10 +2534,30 @@ STAFF_ROLES = [
     ("👨‍💼 Filial rahbari", ROLE_MANAGER, "Filial rahbari"),
     ("👔 Direktor", ROLE_DIRECTOR, "Direktor"),
     ("🧮 Moliya bo'limi", ROLE_ACCOUNTANT, "Moliya bo'limi"),
+    # HR ham xodim sifatida ro'yxatdan o'ta oladi (HR/Admin tasdiqlagach HR paneli)
+    ("🧑‍💼 HR bo'limi", ROLE_HR, "HR bo'limi"),
     ("📦 Omborchi", ROLE_EMPLOYEE, "Omborchi"),
     ("🚚 Haydovchi", ROLE_EMPLOYEE, "Haydovchi"),
     ("🔧 Texnik xodim", ROLE_TECH, "Texnik xodim"),
 ]
+
+# Asosiy menyu tugmasi bilan BIR XIL matnli javob kutiladigan holatlar.
+# Masalan «🧮 Moliya bo'limi» — ham Moliya paneli tugmasi, ham lavozim tanlovi.
+# Bu holatlarda MenuEscapeMiddleware anketani tozalamaydi: aks holda xodim
+# «Moliya bo'limi»ni tanlaganda ism/sana/telefon o'chib, oxirida
+# «Sessiya tugagan» chiqardi.
+MENU_TEXT_ANSWER_STATES = {
+    "StaffReg:role", "Apply:position", "Apply:edit_field",
+    "ManagerVacancyForm:position",
+}
+
+
+def position_answer_texts(db_positions=()):
+    """Lavozim/yo'nalish tanlovida tugma bo'lib chiqadigan barcha matnlar."""
+    texts = {label for label, _r, _p in STAFF_ROLES}
+    texts.update(POSITIONS)
+    texts.update(db_positions or ())
+    return texts
 
 
 def staff_role_options(positions=None):
@@ -2741,6 +2763,18 @@ def branch_setloc_kb(branches):
     for br in branches:
         mark = "✅" if br.get("latitude") is not None else "➖"
         b.button(text=f"{mark} {br['name']}", callback_data=f"br_loc:{br['id']}")
+    b.adjust(1)
+    return b.as_markup()
+
+
+def branch_dayoff_report_kb(branches):
+    """Admin: filial kunlik dam olish TASDIQLARI hisobotiga kiradimi?
+    ✅ — kiradi, 🚫 — kirmaydi (so'rov baribir boradi). Bosilsa almashadi."""
+    b = InlineKeyboardBuilder()
+    for br in branches:
+        excluded = bool(br.get("dayoff_report_exclude"))
+        mark = "🚫" if excluded else "✅"
+        b.button(text=f"{mark} {br['name']}", callback_data=f"br_dorep_t:{br['id']}")
     b.adjust(1)
     return b.as_markup()
 

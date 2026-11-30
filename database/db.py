@@ -227,6 +227,9 @@ CREATE TABLE IF NOT EXISTS branches (
     radius INTEGER NOT NULL DEFAULT 150,
     phone TEXT,
     work_hours TEXT,
+    -- 1 = kunlik dam olish tasdiqlari hisobotiga kirmaydi (Bosh ofis, sklad).
+    -- 17:00 dagi so'rov baribir boradi.
+    dayoff_report_exclude INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','+5 hours'))
 );
 
@@ -886,7 +889,23 @@ BRANCH_COLUMNS = {
     "radius": "INTEGER NOT NULL DEFAULT 150",
     "phone": "TEXT",
     "work_hours": "TEXT",
+    "dayoff_report_exclude": "INTEGER NOT NULL DEFAULT 0",
 }
+
+# Kunlik dam olish TASDIQLARI hisobotiga standart bo'yicha kirmaydigan filiallar
+# (nomi bo'yicha): Bosh ofis va sklad/ombor. Ularga 17:00 so'rovi baribir boradi,
+# faqat «tasdiqladi / tasdiqlamadi» hisobotida ko'rinmaydi. Admin
+# «🏢 Filiallar → ✏️ Filial tahrirlash → 📋 Dam olish hisoboti» da o'zgartiradi.
+_DAYOFF_REPORT_EXCLUDED_NAMES = (
+    "bosh of", "bosh-of", "boshof", "бош оф", "head office",
+    "sklad", "склад", "ombor", "омбор",
+)
+
+
+def default_dayoff_report_excluded(name):
+    """Filial nomi Bosh ofis / sklad ga o'xshasa True."""
+    text = " ".join(str(name or "").casefold().split())
+    return any(p in text for p in _DAYOFF_REPORT_EXCLUDED_NAMES)
 
 EMPLOYEE_PROFILE_COLUMNS = {
     "birth_date": "TEXT",
@@ -1210,7 +1229,26 @@ async def init_db():
                     "phone=COALESCE(phone,?), work_hours=COALESCE(work_hours,?) WHERE id=?",
                     (address, lat, lon, phone, wh, row[0]),
                 )
+        await _seed_dayoff_report_exclusions(db)
         await db.commit()
+
+
+async def _seed_dayoff_report_exclusions(db):
+    """BIR MARTA: Bosh ofis / sklad filiallarini kunlik dam olish tasdiqlari
+    hisobotidan chiqaradi. Keyin admin qo'lda o'zgartirsa — qayta tegilmaydi."""
+    key = "dayoff_report_excl_seeded"
+    cur = await db.execute("SELECT value FROM settings WHERE key=?", (key,))
+    if await cur.fetchone():
+        return
+    cur = await db.execute("SELECT id, name FROM branches")
+    for bid, name in await cur.fetchall():
+        if default_dayoff_report_excluded(name):
+            await db.execute(
+                "UPDATE branches SET dayoff_report_exclude=1 WHERE id=?", (bid,)
+            )
+    await db.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (key,)
+    )
 
 
 def get_connection():

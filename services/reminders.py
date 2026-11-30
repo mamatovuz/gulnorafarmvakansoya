@@ -587,7 +587,11 @@ async def _run_dayoff_reminders(bot: Bot):
         # Hisobot yuborilgan bo'lsa — o'sha kun uchun eslatma kerak emas
         if str(await q.get_setting(f"dayoff_report_sent:{date_iso}", "0")) == "1":
             continue
-        pending = await q.list_dayoff_plans_for_date(date_iso, status="pending")
+        # Hisobotdan chiqarilgan filiallar (Bosh ofis, sklad) uchun tasdiq
+        # ixtiyoriy — 17:00 so'rovi boradi, lekin 30 daqiqalik eslatma bormaydi.
+        pending = await q.list_dayoff_plans_for_date(
+            date_iso, status="pending", in_report=True
+        )
         for plan in pending:
             key = f"dayoff_remind_at:{plan['id']}"
             last = await q.get_setting(key, "")

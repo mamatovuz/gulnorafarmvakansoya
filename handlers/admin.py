@@ -61,9 +61,10 @@ async def profile_update_ask(message: Message):
     await message.answer(
         "🔄 <b>Ma'lumotlarni yangilash</b>\n\n"
         "So'rov <b>kimga</b> yuborilsin?\n\n"
-        "👥 <b>Barcha xodimlardan</b> — hamma Gulnora Farm xodimiga\n"
+        "👥 <b>Barcha xodimlardan</b> — hamma Gulnora Farm xodimiga (HR ham)\n"
         "🏢 <b>Filial bo'yicha</b> — faqat tanlangan filial xodimlariga\n"
-        "👤 <b>Bitta xodimdan</b> — faqat tanlangan bitta xodimga\n\n"
+        "👤 <b>Bitta xodimdan</b> — faqat tanlangan bitta xodimga\n"
+        "🧑‍💼 <b>HR xodimlaridan</b> — faqat HR bo'limi xodimlariga\n\n"
         "So'rov yuborilgan xodim ma'lumotlarini yangilamaguncha botning boshqa "
         "bo'limlaridan foydalana olmaydi.\n"
         "<i>Ishga ariza yuborgan nomzodlarga bu tegishli emas.</i>"
@@ -103,6 +104,18 @@ async def profile_update_scope(call: CallbackQuery):
             "👥 <b>Barcha xodimlardan</b> ma'lumot yangilash so'ralsinmi?\n\n"
             f"Taxminan <b>{total}</b> ta xodimga xabar boradi.",
             reply_markup=kb.profile_update_confirm_kb("all"),
+        )
+    elif scope == "hr":
+        total = await q.count_update_targets(ROLE_HR)
+        if not total:
+            await call.message.answer("🧑‍💼 Botda HR xodimi topilmadi.")
+            await call.answer()
+            return
+        await call.message.answer(
+            "🧑‍💼 <b>HR xodimlaridan</b> ma'lumot yangilash so'ralsinmi?\n\n"
+            f"<b>{total}</b> ta HR xodimiga xabar boradi. Ular anketani to'ldirmaguncha "
+            "HR paneliga kira olmaydi (anketa HR tasdig'isiz darhol saqlanadi).",
+            reply_markup=kb.profile_update_confirm_kb("hr"),
         )
     elif scope == "branch":
         branches = await q.list_branches()
@@ -220,6 +233,9 @@ async def profile_update_yes(call: CallbackQuery, bot: Bot):
         total, tg_ids = await q.request_profile_update_all(user_id=ref_id)
         profile = await q.get_employee_profile(ref_id)
         label = f"👤 {profile.get('full_name')}" if profile else f"👤 xodim #{ref_id}"
+    elif scope == "hr":
+        total, tg_ids = await q.request_profile_update_all(role=ROLE_HR)
+        label = "🧑‍💼 HR xodimlari"
     else:
         total, tg_ids = await q.request_profile_update_all()
         label = "👥 Barcha xodimlar"
@@ -489,6 +505,58 @@ async def br_loc_text(message: Message, state: FSMContext):
         )
         return
     await _save_branch_loc(message, state, coords[0], coords[1])
+
+
+# --- Kunlik dam olish TASDIQLARI hisobotiga kiradigan filiallar ---
+_DOREP_HELP = (
+    "📋 <b>Kunlik dam olish tasdiqlari hisoboti</b>\n"
+    "━━━━━━━━━━━━\n"
+    "✅ — filial hisobotda (tasdiqladi / tasdiqlamadi ro'yxati, 08:30 Excel)\n"
+    "🚫 — hisobotga <b>kirmaydi</b> (masalan Bosh ofis, sklad)\n\n"
+    "ℹ️ 🚫 filialga ham 17:00 dagi so'rov <b>har kuni boradi</b> — rahbar "
+    "xodimlarini 🟢 keladi / 🔴 kelmaydi qilib belgilay oladi. Lekin tasdiqlasa "
+    "ham, tasdiqlamasa ham hisobotga qo'shilmaydi va 30 daqiqalik eslatma bormaydi.\n\n"
+    "👇 Filialni bosib holatini almashtiring:"
+)
+
+
+@router.callback_query(F.data == "br_dorep")
+async def br_dayoff_report_menu(call: CallbackQuery):
+    if not await is_admin(call.from_user.id):
+        await call.answer("⛔", show_alert=True)
+        return
+    branches = await q.list_branches()
+    if not branches:
+        await call.answer("Avval filial qo'shing.", show_alert=True)
+        return
+    await call.message.answer(_DOREP_HELP, reply_markup=kb.branch_dayoff_report_kb(branches))
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("br_dorep_t:"))
+async def br_dayoff_report_toggle(call: CallbackQuery):
+    if not await is_admin(call.from_user.id):
+        await call.answer("⛔", show_alert=True)
+        return
+    bid = int(call.data.split(":")[1])
+    new_val = await q.toggle_branch_dayoff_report(bid)
+    if new_val is None:
+        await call.answer("Filial topilmadi.", show_alert=True)
+        return
+    br = await q.get_branch(bid)
+    me = await actor(call.from_user.id)
+    await q.add_log(
+        call.from_user.id, me["full_name"] if me else "?", "filial_dam_hisobot",
+        f"#{bid} {br['name'] if br else ''}: "
+        f"{'hisobotdan chiqarildi' if new_val else 'hisobotga qoshildi'}",
+    )
+    try:
+        await call.message.edit_reply_markup(
+            reply_markup=kb.branch_dayoff_report_kb(await q.list_branches())
+        )
+    except Exception:
+        pass
+    await call.answer("🚫 Hisobotga kirmaydi" if new_val else "✅ Hisobotga kiradi")
 
 
 @router.callback_query(F.data.startswith("br_del:"))

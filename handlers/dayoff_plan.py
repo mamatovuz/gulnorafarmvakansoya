@@ -439,9 +439,16 @@ def _dayoff_summary_text(date_iso, branches_data, pending):
 
 
 async def send_dayoff_report(bot: Bot, target_tg_ids, date_iso, note_empty=False):
-    """Berilgan sana bo'yicha tasdiqlangan dam olish rejalarini Excel bilan yuboradi."""
-    confirmed = await q.list_dayoff_plans_for_date(date_iso, status="confirmed")
-    pending = await q.list_dayoff_plans_for_date(date_iso, status="pending")
+    """Berilgan sana bo'yicha tasdiqlangan dam olish rejalarini Excel bilan yuboradi.
+
+    Hisobotdan chiqarilgan filiallar (Bosh ofis, sklad — `dayoff_report_exclude`)
+    tasdiqlasa ham, tasdiqlamasa ham bu hisobotga kirmaydi."""
+    confirmed = await q.list_dayoff_plans_for_date(
+        date_iso, status="confirmed", in_report=True
+    )
+    pending = await q.list_dayoff_plans_for_date(
+        date_iso, status="pending", in_report=True
+    )
     branches_data = []
     # Rasmiy Excelga faqat rahbar/HR tasdiqlagan rejalar kiradi. Pending filiallar
     # captionda aniq ko'rsatiladi, lekin tasdiqlangandek hisobotga aralashtirilmaydi.
@@ -517,7 +524,7 @@ async def _default_status_date():
     """17:00 so'rovidan keyin ertangi reja, undan oldin bugungi reja ko'rsatiladi."""
     now = now_tk()
     tomorrow = (now + timedelta(days=1)).strftime("%Y-%m-%d")
-    if await q.list_dayoff_plans_for_date(tomorrow):
+    if await q.list_dayoff_plans_for_date(tomorrow, in_report=True):
         return tomorrow
     return now.strftime("%Y-%m-%d")
 
@@ -532,10 +539,16 @@ def _day_word(date_iso):
 
 
 async def _status_list_view(date_iso):
-    plans = await q.list_dayoff_plans_for_date(date_iso)
+    # Bosh ofis / sklad kabi filiallar «tasdiqladi / tasdiqlamadi» ro'yxatiga
+    # kirmaydi (ularga so'rov baribir boradi) — admin «🏢 Filiallar» da belgilaydi.
+    plans = await q.list_dayoff_plans_for_date(date_iso, in_report=True)
     by_branch = {p.get("branch_id"): p for p in plans}
     pending_rows, confirmed_rows, none_rows = [], [], []
+    excluded_names = []
     for br in await q.list_branches():
+        if br.get("dayoff_report_exclude"):
+            excluded_names.append(br["name"])
+            continue
         plan = by_branch.pop(br["id"], None)
         if plan is None:
             none_rows.append({"label": f"⚪ {br['name']} — so'rov yo'q",
@@ -581,6 +594,11 @@ async def _status_list_view(date_iso):
         )
     elif not pending_rows:
         text += "\n🎉 Barcha filiallar tasdiqladi."
+    if excluded_names:
+        text += (
+            "\n\nℹ️ Hisobotga kiritilmaydi: "
+            + ", ".join(_esc(n) for n in excluded_names[:10])
+        )
     text += "\n\n👇 Filialni bosing: ✅ — rejani ko'rasiz, ❌ — rahbarga xabar yuborasiz."
     now = now_tk()
     today = now.strftime("%Y-%m-%d")

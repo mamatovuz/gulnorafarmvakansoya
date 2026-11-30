@@ -125,7 +125,7 @@ async def test_manager_cannot_handle_another_branch_request():
 async def test_official_report_excludes_pending_branches(monkeypatch):
     from handlers import dayoff_plan as module
 
-    async def plans(_date, status=None):
+    async def plans(_date, status=None, in_report=False):
         if status == "confirmed":
             return [{
                 "id": 1, "branch_name": "Tasdiqlangan filial",

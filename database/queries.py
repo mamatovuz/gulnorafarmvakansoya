@@ -4,6 +4,7 @@ import aiosqlite
 from config import DB_PATH, SUPER_ADMINS
 from database.db import (
     ROLE_CANDIDATE, ROLE_ADMIN, ROLE_MANAGER, ROLE_HR, ROLE_IT, ROLE_EMPLOYEE,
+    default_dayoff_report_excluded,
 )
 
 
@@ -495,12 +496,33 @@ async def add_branch(name, address, latitude=None, longitude=None, radius=150,
     db = await _conn()
     try:
         cur = await db.execute(
-            "INSERT INTO branches (name, address, latitude, longitude, radius, phone, work_hours) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (name, address, latitude, longitude, radius, phone, work_hours),
+            "INSERT INTO branches (name, address, latitude, longitude, radius, phone, "
+            "work_hours, dayoff_report_exclude) VALUES (?,?,?,?,?,?,?,?)",
+            (name, address, latitude, longitude, radius, phone, work_hours,
+             1 if default_dayoff_report_excluded(name) else 0),
         )
         await db.commit()
         return cur.lastrowid
+    finally:
+        await db.close()
+
+
+async def toggle_branch_dayoff_report(bid):
+    """Filialni kunlik dam olish tasdiqlari hisobotiga kiritish/chiqarish.
+    Yangi qiymatni qaytaradi (1 = hisobotga kirmaydi) yoki None."""
+    db = await _conn()
+    try:
+        await db.execute(
+            "UPDATE branches SET dayoff_report_exclude="
+            "CASE WHEN COALESCE(dayoff_report_exclude,0)=1 THEN 0 ELSE 1 END WHERE id=?",
+            (bid,),
+        )
+        await db.commit()
+        cur = await db.execute(
+            "SELECT dayoff_report_exclude FROM branches WHERE id=?", (bid,)
+        )
+        row = await cur.fetchone()
+        return row["dayoff_report_exclude"] if row else None
     finally:
         await db.close()
 
@@ -1296,22 +1318,58 @@ async def uniform_stats(role=None):
 
 
 # ---------------- MA'LUMOTLARNI YANGILASH KAMPANIYASI (admin) ----------------
-# Bot boshqaruvchilari (admin/HR/IT) bloklanmaydi — aks holda kampaniyani
-# to'xtatib bo'lmay qolardi.
-UPDATE_EXEMPT_ROLES = (ROLE_ADMIN, ROLE_HR, ROLE_IT)
+# Admin va IT bloklanmaydi — kampaniyani boshqaradi/kuzatadi. HR ham oddiy xodim
+# (ishga keladi-ketadi), shuning uchun HR dan ham yangilash so'rash mumkin:
+# HR yangilashni o'zi (tasdiqsiz) yakunlaydi, kampaniya to'xtab qolmaydi.
+UPDATE_EXEMPT_ROLES = (ROLE_ADMIN, ROLE_IT)
+
+# Profili umuman bo'lmasligi mumkin bo'lgan rollar (admin rol bergan, anketa
+# to'ldirmagan). Yangilash so'ralganda ularga bo'sh profil ochiladi — aks holda
+# bayroqni saqlashga joy yo'q va so'rov ularga umuman bormasdi.
+PROFILE_STUB_ROLES = (ROLE_HR,)
 
 
-async def request_profile_update_all(branch_id=None, user_id=None):
+async def _ensure_stub_profiles_tx(db, roles):
+    ph = ",".join("?" for _ in roles)
+    await db.execute(
+        f"""INSERT INTO employee_profiles (user_id, role, branch_id)
+            SELECT u.id, u.role, u.branch_id FROM users u
+            WHERE u.role IN ({ph})
+              AND NOT EXISTS (SELECT 1 FROM employee_profiles ep
+                              WHERE ep.user_id=u.id)""",
+        list(roles),
+    )
+
+
+async def count_update_targets(role):
+    """Shu roldagi (profilsizlar ham) yangilash so'raladigan foydalanuvchilar soni."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "SELECT COUNT(*) AS n FROM users WHERE role=?", (role,)
+        )
+        row = await cur.fetchone()
+        return row["n"] if row else 0
+    finally:
+        await db.close()
+
+
+async def request_profile_update_all(branch_id=None, user_id=None, role=None):
     """Xodimlardan ma'lumotlarini yangilashni so'raydi.
 
     Qamrov:
-      • hech narsa berilmasa — barcha xodimlar
+      • hech narsa berilmasa — barcha xodimlar (HR ham)
       • branch_id — faqat o'sha filial xodimlari
       • user_id   — faqat bitta xodim
+      • role      — faqat shu roldagilar (masalan, barcha HR lar)
 
     (so'rov yuborilgan xodimlar soni, ularning tg_id ro'yxati) qaytaradi."""
     db = await _conn()
     try:
+        if role in PROFILE_STUB_ROLES:
+            await _ensure_stub_profiles_tx(db, (role,))
+        elif not (user_id or branch_id or role):
+            await _ensure_stub_profiles_tx(db, PROFILE_STUB_ROLES)
         placeholders = ",".join("?" for _ in UPDATE_EXEMPT_ROLES)
         where = f"u.role NOT IN ({placeholders})"
         params = list(UPDATE_EXEMPT_ROLES)
@@ -1321,6 +1379,9 @@ async def request_profile_update_all(branch_id=None, user_id=None):
         elif branch_id:
             where += " AND ep.branch_id=?"
             params.append(branch_id)
+        if role:
+            where += " AND u.role=?"
+            params.append(role)
 
         cur = await db.execute(
             f"""SELECT u.tg_id, ep.user_id FROM employee_profiles ep
@@ -4992,7 +5053,8 @@ async def get_dayoff_plan(plan_id):
     db = await _conn()
     try:
         cur = await db.execute(
-            """SELECT dp.*, b.name AS branch_name
+            """SELECT dp.*, b.name AS branch_name,
+                      COALESCE(b.dayoff_report_exclude,0) AS report_exclude
                FROM dayoff_plans dp LEFT JOIN branches b ON b.id=dp.branch_id
                WHERE dp.id=?""",
             (plan_id,),
@@ -5088,16 +5150,23 @@ async def set_dayoff_plan_status(plan_id, status, confirmed_by=None):
         await db.close()
 
 
-async def list_dayoff_plans_for_date(plan_date, status=None):
+async def list_dayoff_plans_for_date(plan_date, status=None, in_report=False):
+    """Sana bo'yicha filial rejalari.
+
+    in_report=True — faqat «tasdiqladi / tasdiqlamadi» hisobotiga kiradigan
+    filiallar (Bosh ofis, sklad kabi `dayoff_report_exclude=1` lar chiqariladi)."""
     db = await _conn()
     try:
-        sql = """SELECT dp.*, b.name AS branch_name
+        sql = """SELECT dp.*, b.name AS branch_name,
+                        COALESCE(b.dayoff_report_exclude,0) AS report_exclude
                  FROM dayoff_plans dp LEFT JOIN branches b ON b.id=dp.branch_id
                  WHERE dp.plan_date=?"""
         params = [plan_date]
         if status:
             sql += " AND dp.status=?"
             params.append(status)
+        if in_report:
+            sql += " AND COALESCE(b.dayoff_report_exclude,0)=0"
         sql += " ORDER BY b.name"
         cur = await db.execute(sql, params)
         return [dict(r) for r in await cur.fetchall()]

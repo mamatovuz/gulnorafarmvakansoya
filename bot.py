@@ -114,9 +114,26 @@ class MenuEscapeMiddleware(BaseMiddleware):
         text = getattr(event, "text", None)
         state = data.get("state")
         if text and text in MENU_ESCAPE_BUTTONS and state is not None:
-            if await state.get_state() is not None:
+            current = await state.get_state()
+            if current is not None and not await self._is_answer(current, text):
                 await state.clear()
+                # aiogram holatni (raw_state) bu middleware'dan OLDIN o'qib qo'ygan.
+                # Uni ham tozalamasak, eski holat handleri baribir ishlab ketadi va
+                # tozalangan anketaga javob yoziladi (ism/telefon yo'qoladi).
+                data["raw_state"] = None
         return await handler(event, data)
+
+    @staticmethod
+    async def _is_answer(current_state, text):
+        """Matn shu holatda kutilayotgan javob (masalan lavozim tanlovi)mi?"""
+        if current_state not in kb.MENU_TEXT_ANSWER_STATES:
+            return False
+        if text in kb.position_answer_texts():
+            return True
+        try:
+            return text in kb.position_answer_texts(await q.list_position_names())
+        except Exception:
+            return False
 
 
 BOT_COMMANDS = [
