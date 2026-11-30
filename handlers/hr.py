@@ -18,6 +18,7 @@ from states import (
     RejectTemplateForm, DismissedForm, ProbationExtendForm,
 )
 import keyboards as kb
+from utils import parse_money, fmt_money
 from utils import (
     vacancy_text, safe_send, broadcast, employee_profile_text,
     send_employee_profile,
@@ -2615,7 +2616,13 @@ async def fine_start(call: CallbackQuery, state: FSMContext):
 
 @router.message(FineForm.amount, F.text)
 async def fine_amount(message: Message, state: FSMContext):
-    await state.update_data(fine_amount=message.text.strip())
+    # Avval istalgan matn (masalan «abc», «0») jarima bo'lib saqlanib, xodimga
+    # ham shunday yuborilardi — endi faqat musbat summa qabul qilinadi.
+    amount = parse_money(message.text)
+    if not amount:
+        await message.answer("❗️ Summani raqam bilan yozing. Masalan: <b>100 000</b>")
+        return
+    await state.update_data(fine_amount=fmt_money(amount))
     await state.set_state(FineForm.reason)
     await message.answer("✍️ Jarima sababini yozing:")
 

@@ -549,7 +549,11 @@ async def acc_fine_start(call: CallbackQuery, state: FSMContext):
 
 @router.message(AccForm.fine_amount, F.text)
 async def acc_fine_amount(message: Message, state: FSMContext):
-    await state.update_data(fine_amount=message.text.strip())
+    amount = parse_money(message.text)
+    if not amount:
+        await message.answer("❗️ Summani raqam bilan yozing. Misol: <i>200 000</i>")
+        return
+    await state.update_data(fine_amount=fmt_money(amount))
     await state.set_state(AccForm.fine_reason)
     await message.answer("✍️ Jarima sababini yozing:")
 

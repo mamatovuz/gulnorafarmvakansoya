@@ -24,6 +24,7 @@ from utils import (
     safe_send, staff_reg_text, uniform_label, now_tk, normalize_phone, PHONE_HINT,
     post_staff_reg_to_channel, PROFILE_UPDATE_NOTICE, broadcast_request,
     close_request_notices, handled_by_text, handled_alert_text, employee_state,
+    esc, CAPTION_LIMIT, _tg_len,
 )
 
 router = Router()
@@ -84,7 +85,8 @@ def _extra_prompt(role, position):
 
 def _reg_summary(d):
     def g(k):
-        return d.get(k) or "-"
+        value = d.get(k)
+        return esc(value) if value else "-"
     lines = [
         "📋 <b>Ma'lumotlaringizni tekshiring:</b>",
         "",
@@ -102,9 +104,9 @@ def _reg_summary(d):
         f"🎓 Ma'lumoti: {g('education')}",
     ]
     if d.get("since"):
-        lines.append(f"⏳ Gulnora Farmda: {d['since']}")
+        lines.append(f"⏳ Gulnora Farmda: {g('since')}")
     if d.get("extra_info"):
-        lines.append(f"🧩 Qo'shimcha: {d['extra_info']}")
+        lines.append(f"🧩 Qo'shimcha: {g('extra_info')}")
     lines.append(f"🖼 Rasm: {'✅ biriktirilgan' if d.get('photo_file_id') else '— yo`q'}")
     pf = d.get("passport_files") or []
     lines.append(f"🪪 Pasport/ID: {'✅ ' + str(len(pf)) + ' ta rasm' if pf else '— yo`q'}")
@@ -567,12 +569,24 @@ async def _show_confirm(message: Message, state: FSMContext):
         "✅ Ma'lumotlar to'plandi.",
         reply_markup=kb.main_menu(user["role"] if user else "candidate"),
     )
-    # Rasmni ko'rsatib, tagida tasdiqlash tugmalari
-    await message.answer_photo(
-        data.get("photo_file_id"),
-        caption=_reg_summary(data),
-        reply_markup=kb.staff_confirm_kb(update_mode=update_mode),
-    )
+    # Rasmni ko'rsatib, tagida tasdiqlash tugmalari. Matn rasm izohiga
+    # sig'masa (1024 belgi) yoki rasm ketmasa — tugmalar baribir chiqishi shart,
+    # aks holda xodim anketani yakunlay olmay qolardi.
+    summary = _reg_summary(data)
+    markup = kb.staff_confirm_kb(update_mode=update_mode)
+    photo = data.get("photo_file_id")
+    if photo and _tg_len(summary) <= CAPTION_LIMIT:
+        try:
+            await message.answer_photo(photo, caption=summary, reply_markup=markup)
+            return
+        except Exception:
+            logger.warning("Anketa tasdig'ini rasm bilan yuborib bo'lmadi", exc_info=True)
+    if photo:
+        try:
+            await message.answer_photo(photo)
+        except Exception:
+            pass
+    await message.answer(summary, reply_markup=markup)
 
 
 # ---------------- TASDIQLASH / BEKOR ----------------

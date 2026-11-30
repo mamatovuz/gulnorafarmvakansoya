@@ -5,7 +5,7 @@ from aiogram.types import (
     InlineKeyboardButton,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
-from i18n import t, choices as i18n_choices, LANG_NAMES, LANGS
+from i18n import t, choices as i18n_choices, LANG_NAMES, LANGS, TEXTS as I18N_TEXTS
 from database.db import (
     ROLE_ADMIN, ROLE_HR, ROLE_MANAGER, ROLE_EMPLOYEE, ROLE_PHARMACIST,
     ROLE_DIRECTOR, ROLE_ACCOUNTANT, ROLE_IT, ROLE_TECH, ROLE_CANDIDATE,
@@ -69,6 +69,14 @@ MENU_ESCAPE_BUTTONS = {
     "📋 Kunlik dam olish tasdiqlari", "🛌 Kunlik dam olish",
     "🛌 Dam olish / sinov",
 }
+# Tarjima qilinadigan asosiy menyu tugmalari — BARCHA tillardagi ko'rinishi.
+# Avval faqat o'zbekchasi bor edi: rus tilidagi xodim anketa o'rtasida
+# «👤 Мой профиль» yoki «🌐 Язык» ni bossa, tugma matni savolga javob bo'lib
+# yozilib qolardi (masalan ism-familiya o'rniga).
+for _menu_key in ("btn.apply", "btn.staffreg", "btn.vacancies", "btn.my_apps",
+                  "btn.profile", "btn.dayoff", "btn.hr_request", "btn.main_menu",
+                  "btn.lang"):
+    MENU_ESCAPE_BUTTONS.update(I18N_TEXTS[_menu_key].values())
 
 
 def main_menu(role, has_applied=False, lang=None):

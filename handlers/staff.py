@@ -14,6 +14,9 @@ from states import (
     TerminationForm, DirectorEmpSearch, DirectorFineForm,
 )
 import keyboards as kb
+import html
+
+from utils import parse_money, fmt_money
 from utils import (
     safe_send, manager_request_text, employee_profile_text, fine_text,
     send_employee_profile,
@@ -1028,7 +1031,11 @@ async def director_fine_pick(call: CallbackQuery, state: FSMContext):
 
 @router.message(DirectorFineForm.amount, F.text)
 async def director_fine_amount(message: Message, state: FSMContext):
-    await state.update_data(dfine_amount=message.text.strip())
+    amount = parse_money(message.text)
+    if not amount:
+        await message.answer("❗️ Summani raqam bilan yozing. Masalan: <b>100 000</b>")
+        return
+    await state.update_data(dfine_amount=fmt_money(amount))
     await state.set_state(DirectorFineForm.reason)
     await message.answer("✍️ Jarima sababini yozing:")
 
@@ -1052,7 +1059,8 @@ async def director_fine_save(message: Message, state: FSMContext, bot: Bot):
     await q.add_log(message.from_user.id, me["full_name"],
                     "jarima_yozildi", f"director {uid}: {amount}")
     await message.answer(
-        f"✅ Jarima saqlandi (#{fid}).\n\n"
+        f"✅ Jarima saqlandi (#{fid}).\n"
+        f"👤 {html.escape(str(target_name))} · 💰 {amount}\n\n"
         "<i>Jarima moliya bo'limiga yuborildi va yakuniy oylikdan ayiriladi.</i>"
     )
     # Xodimga xabar

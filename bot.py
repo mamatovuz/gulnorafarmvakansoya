@@ -12,11 +12,11 @@ import logging
 from aiogram import Bot, Dispatcher, BaseMiddleware
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats, CallbackQuery
 
-from config import BOT_TOKEN, SUPER_ADMINS
+from config import BOT_TOKEN, SUPER_ADMINS, DB_PATH
 from database.db import init_db
+from database.fsm_storage import SQLiteStorage, default_fsm_path
 from database import queries as q
 from handlers import register_all
 import keyboards as kb
@@ -165,7 +165,9 @@ async def main():
         token=BOT_TOKEN,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dp = Dispatcher(storage=MemoryStorage())
+    # Anketa holati diskda — deploy/restartdan keyin yarim anketa yo'qolmaydi
+    fsm_storage = SQLiteStorage(default_fsm_path(DB_PATH))
+    dp = Dispatcher(storage=fsm_storage)
     dp.update.outer_middleware(BlockMiddleware())
     # Til hamma joyda kerak — eng birinchi bo'lib aniqlanadi
     dp.message.outer_middleware(LangMiddleware())
@@ -213,6 +215,7 @@ async def main():
                 await task
             except asyncio.CancelledError:
                 pass
+        await fsm_storage.close()
 
 
 if __name__ == "__main__":

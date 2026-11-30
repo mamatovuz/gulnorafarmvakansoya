@@ -1,4 +1,5 @@
 """Yordamchi funksiyalar: obuna tekshirish, matn formatlash."""
+import html
 import re
 from math import radians, sin, cos, asin, sqrt
 from difflib import SequenceMatcher
@@ -200,8 +201,17 @@ def vacancy_text(v):
     return "\n".join(parts)
 
 
+def esc(value):
+    """Foydalanuvchi yozgan matnni HTML xabar uchun xavfsiz qiladi.
+
+    Bot HTML rejimida ishlaydi: ism/manzil/sababda «<», «>» yoki «&» bo'lsa,
+    Telegram butun xabarni rad etardi (anketa tasdig'i chiqmay qolardi)."""
+    return html.escape(str(value), quote=False)
+
+
 def _v(a, key):
-    return a.get(key) or "-"
+    value = a.get(key)
+    return esc(value) if value else "-"
 
 
 def uniform_label(status):
@@ -326,10 +336,10 @@ def application_summary(d):
         value = d.get(k)
         if value is None or (isinstance(value, str) and not value.strip()):
             return NOT_SET
-        return value
+        return esc(value)
 
     # Filial faqat haqiqiy filialga bog'langan bo'lsa to'ldirilgan hisoblanadi
-    branch_val = d.get("branch") if d.get("_branch_id") else NOT_SET
+    branch_val = esc(d.get("branch") or "-") if d.get("_branch_id") else NOT_SET
     missing = missing_application_fields(d)
 
     text = (
