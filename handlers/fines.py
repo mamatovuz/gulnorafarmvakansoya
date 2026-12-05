@@ -282,15 +282,9 @@ async def fine_status_view(call: CallbackQuery):
 # ================= 📋 JARIMALAR HOLATI / ⚖️ NAZORAT =================
 async def _status_home_text(user, scope_kind):
     period = None if scope_kind == "all" else _period_now()
-    counts = await q.fines_status_counts(period=period)
     branch_scope = await _view_branch_scope(user)
-    if branch_scope:
-        # Rahbar uchun hisobni o'z filiali bo'yicha qayta sanaymiz
-        counts = {}
-        for st, _label in kb.FINE_STATUS_TABS:
-            rows = await q.list_fines_by_status(st, period=period,
-                                                branch_id=branch_scope, limit=1000)
-            counts[st] = (len(rows), _sum(rows))
+    # Rahbar — faqat o'z filiali. Sanoq SQL da (GROUP BY), qatorlar yuklanmaydi.
+    counts = await q.fines_status_counts(period=period, branch_id=branch_scope or None)
     is_finance = user["role"] in (ROLE_ACCOUNTANT, ROLE_ADMIN)
     title = "⚖️ <b>Jarimalar nazorati</b>" if is_finance else "📋 <b>Jarimalar holati</b>"
     when = "barcha davr" if scope_kind == "all" else f"{_period_label(_period_now())} oyi"
@@ -587,9 +581,8 @@ def digest_text(start, fines, people, older=(0, 0), today=None):
 
 
 async def _older_pending(start):
-    rows = await q.list_fines_by_status("pending", limit=5000)
-    rows = [f for f in rows if (f.get("created_at") or "") < start.isoformat()]
-    return len(rows), _sum(rows)
+    """Oldingi davrlardan ijro kutilayotganlar (soni, summa) — SQL da sanaladi."""
+    return await q.pending_fines_before(start.isoformat())
 
 
 async def digest_view(start, page=0, today=None):

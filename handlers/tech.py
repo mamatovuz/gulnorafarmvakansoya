@@ -14,7 +14,7 @@ from aiogram.fsm.context import FSMContext
 
 from database import queries as q
 from database.db import (
-    ROLE_TECH, ROLE_ADMIN, ROLE_HR, ROLE_DIRECTOR, ROLE_ACCOUNTANT,
+    ROLE_TECH, ROLE_ADMIN, ROLE_HR, ROLE_DIRECTOR,
     TECH_CATEGORIES, TECH_RECUR_PERIODS,
 )
 import keyboards as kb
@@ -22,11 +22,12 @@ from states import (
     TechReplyForm, TechCancelForm, TechRatingForm, TechDoneForm,
     TechRecurringForm,
 )
+from services import tech_panel as tech_svc
+from services.manager import ActionError
 from utils import (
     safe_send, tech_task_text, close_request_notices,
-    mark_request_notices_taken,
     update_tech_channel_card, reply_tech_channel_rating,
-    post_tech_result_to_channel, send_tech_result_media, now_tk,
+    send_tech_result_media, now_tk,
     iso_to_display, _fmt_sum,
 )
 
@@ -157,32 +158,20 @@ async def _task_taken(call: CallbackQuery):
     )
 
 
-async def _on_task_taken(bot: Bot, tid, me, keep_chat_id):
-    """Topshiriq egallangach: qolgan texniklardagi xabarni «boshqa oldi» matniga
-    almashtiradi va kanaldagi ochiq kartochkani (kim olgani) yangilaydi."""
-    taken_text = (
-        f"🔧 <b>Texnik topshiriq #{tid}</b>\n\n"
-        f"ℹ️ Bu ishni <b>{me.get('full_name') or '-'}</b> oldi."
-    )
-    await mark_request_notices_taken(
-        bot, "tech_task", tid, taken_text, keep_chat_id=keep_chat_id
-    )
-    await update_tech_channel_card(bot, tid)
-
-
 @router.callback_query(F.data.startswith("ttaccept:"))
 async def tech_task_accept(call: CallbackQuery, bot: Bot):
-    """✅ Qabul qilish — topshiriqni ATOMIK egallaydi (assigned -> accepted)."""
+    """✅ Qabul qilish — topshiriqni ATOMIK egallaydi (assigned -> accepted).
+    Mantiq Mini App bilan umumiy: services/tech_panel.py."""
     if not await _is_tech(call.from_user.id):
         await call.answer("⛔", show_alert=True)
         return
     tid = int(call.data.split(":")[1])
     me = await q.get_user(call.from_user.id)
-    if not await q.accept_tech_task(tid, me["id"]):
+    try:
+        await tech_svc.accept(bot, me, tid, keep_chat_id=call.from_user.id)
+    except ActionError:
         await _task_taken(call)
         return
-    # Qolgan texniklardagi xabar «boshqa oldi» ga o'zgaradi + kanal kartochkasi yangilanadi
-    await _on_task_taken(bot, tid, me, keep_chat_id=call.from_user.id)
     try:
         await call.message.edit_reply_markup(
             reply_markup=kb.tech_task_actions_kb(tid, "accepted")
@@ -190,12 +179,6 @@ async def tech_task_accept(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     await call.answer("Qabul qilindi ✅")
-    task = await q.get_tech_task(tid)
-    await _notify_task_progress(
-        bot, task, me,
-        f"🤝 Texnik xodim <b>{me.get('full_name') or '-'}</b> topshiriq #{tid} ni "
-        "<b>qabul qildi</b>."
-    )
 
 
 async def _dismiss_for_me(call: CallbackQuery, toast: str):
@@ -239,12 +222,11 @@ async def tech_task_tomorrow(call: CallbackQuery, bot: Bot):
         return
     tid = int(call.data.split(":")[1])
     me = await q.get_user(call.from_user.id)
-    if not await q.claim_tech_task(tid, me["id"], "tomorrow"):
+    try:
+        await tech_svc.tomorrow(bot, me, tid, keep_chat_id=call.from_user.id)
+    except ActionError:
         await _task_taken(call)
         return
-    # Qolgan texniklardagi xabar «boshqa oldi» ga o'zgaradi + kanal kartochkasi yangilanadi
-    await _on_task_taken(bot, tid, me, keep_chat_id=call.from_user.id)
-    task = await q.get_tech_task(tid)
     try:
         await call.message.edit_reply_markup(
             reply_markup=kb.tech_task_actions_kb(tid, "tomorrow")
@@ -252,11 +234,6 @@ async def tech_task_tomorrow(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     await call.answer("Ertaga boshlash rejalandi ✅")
-    await _notify_task_progress(
-        bot, task, me,
-        f"🕗 Texnik xodim <b>{me.get('full_name') or '-'}</b> topshiriq #{tid} ni "
-        "<b>ertaga</b> boshlashini bildirdi."
-    )
 
 
 @router.callback_query(F.data.startswith("ttstart:"))
@@ -267,22 +244,11 @@ async def tech_task_start(call: CallbackQuery, bot: Bot):
         return
     tid = int(call.data.split(":")[1])
     me = await q.get_user(call.from_user.id)
-    # 1) hali egasiz bo'lsa — egallab boshlaymiz
-    claimed = await q.claim_tech_task(tid, me["id"], "in_progress")
-    if claimed:
-        await _on_task_taken(bot, tid, me, keep_chat_id=call.from_user.id)
-    else:
-        # 2) allaqachon o'zimnikida (qabul qilingan / ertaga) bo'lsa — boshlashga o'tkazamiz
-        ok = await q.set_tech_task_status(
-            tid, "in_progress", expected="accepted", tech_user_id=me["id"]
-        ) or await q.set_tech_task_status(
-            tid, "in_progress", expected="tomorrow", tech_user_id=me["id"]
-        )
-        if not ok:
-            await _task_taken(call)
-            return
-        await update_tech_channel_card(bot, tid)
-    task = await q.get_tech_task(tid)
+    try:
+        await tech_svc.start(bot, me, tid, keep_chat_id=call.from_user.id)
+    except ActionError:
+        await _task_taken(call)
+        return
     try:
         await call.message.edit_reply_markup(
             reply_markup=kb.tech_task_actions_kb(tid, "in_progress")
@@ -290,11 +256,6 @@ async def tech_task_start(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     await call.answer("Ish boshlandi ▶️")
-    await _notify_task_progress(
-        bot, task, me,
-        f"▶️ Texnik xodim <b>{me.get('full_name') or '-'}</b> topshiriq #{tid} "
-        "bo'yicha <b>ishni boshladi</b>."
-    )
 
 
 @router.callback_query(F.data.startswith("ttdone:"))
@@ -418,7 +379,8 @@ async def tech_done_skip_cost(call: CallbackQuery, state: FSMContext, bot: Bot):
 
 async def _finalize_done(message: Message, state: FSMContext, bot: Bot,
                          cost=None, actor_id=None):
-    """Yakuniy: in_progress -> done (natija+xarajat), rahbardan baho + HR/moliya xabar."""
+    """Yakuniy: in_progress -> done (natija+xarajat), rahbardan baho + HR/moliya xabar.
+    Mantiq Mini App bilan umumiy: services/tech_panel.finish."""
     data = await state.get_data()
     await state.clear()
     tid = data.get("done_tid")
@@ -427,17 +389,14 @@ async def _finalize_done(message: Message, state: FSMContext, bot: Bot,
     me = await q.get_user(actor_id or message.chat.id)
     if not tid or not me:
         return
-    if not await q.finish_tech_task(
-        tid, me["id"], result_file_id=photo_id, result_file_type=photo_type,
-        cost=cost,
-    ):
+    try:
+        await tech_svc.finish(bot, me, tid, cost=cost, result_file_id=photo_id,
+                              result_file_type=photo_type)
+    except ActionError:
         await message.answer(
             "⚠️ Yakunlab bo'lmadi (ish holati o'zgargan yoki sizniki emas)."
         )
         return
-    task = await q.get_tech_task(tid)
-    await update_tech_channel_card(bot, tid)
-    await post_tech_result_to_channel(bot, tid)
     extra = []
     if photo_id:
         extra.append("📸 natija rasmi")
@@ -448,55 +407,6 @@ async def _finalize_done(message: Message, state: FSMContext, bot: Bot,
         f"✅ Topshiriq #{tid} <b>bajarildi</b> deb belgilandi.{extra_line}\n"
         "Filial rahbariga ishingizni baholash so'rovi yuborildi. Rahmat!"
     )
-
-    branch = task.get("branch_name") or "-"
-    # Filial rahbariga — baholash so'rovi (agar rahbari bor bo'lsa)
-    if task.get("manager_tg"):
-        if photo_id:
-            await send_tech_result_media(
-                bot, task["manager_tg"], task,
-                caption=f"📸 #{tid} — bajarilgan ish natijasi",
-            )
-        await safe_send(
-            bot, task["manager_tg"],
-            f"⭐ <b>Texnik ish bajarildi — baholang</b>\n"
-            "━━━━━━━━━━━━\n"
-            f"🔧 Topshiriq: #{tid}\n"
-            f"🏢 Filial: {branch}\n"
-            f"👷 Texnik xodim: <b>{me.get('full_name') or '-'}</b>\n"
-            f"📝 Muammo: {task.get('details') or '-'}\n\n"
-            "Texnik xodimning ishini <b>1 dan 5 yulduzgacha</b> baholang:",
-            reply_markup=kb.tech_rating_kb(tid),
-        )
-    cost_line = f"\n💸 Xarajat: {_fmt_sum(cost)}" if cost else ""
-    await _notify_hr_admin(
-        bot,
-        f"✅ <b>Texnik ish bajarildi</b>\n"
-        f"🔧 Topshiriq: #{tid}\n"
-        f"🏢 Filial: {branch}\n"
-        f"👷 Texnik xodim: {me.get('full_name') or '-'}"
-        f"{cost_line}\n"
-        "⭐ Filial rahbari bahosi kutilmoqda."
-    )
-    # Moliya bo'limiga — xarajat qayd etilgan bo'lsa
-    if cost:
-        for tid_acc in set(await q.all_user_tg_ids(role=ROLE_ACCOUNTANT)):
-            await safe_send(
-                bot, tid_acc,
-                f"💸 <b>Texnik ish xarajati</b>\n"
-                f"🔧 Topshiriq: #{tid}\n"
-                f"🏢 Filial: {branch}\n"
-                f"🏷 Kategoriya: {task.get('category') or '-'}\n"
-                f"👷 Texnik xodim: {me.get('full_name') or '-'}\n"
-                f"💰 Summa: <b>{_fmt_sum(cost)}</b>",
-            )
-
-
-async def _notify_task_progress(bot: Bot, task, me, text):
-    """Ish holatidagi o'zgarishni filial rahbari va HR ga yetkazadi."""
-    if task and task.get("manager_tg"):
-        await safe_send(bot, task["manager_tg"], text)
-    await _notify_hr_admin(bot, text)
 
 
 # ==================== TEXNIK XODIM → RAHBARGA JAVOB ====================

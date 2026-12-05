@@ -1,0 +1,631 @@
+"""Telegram Mini App — rol panellari (3-bosqich): HR, Moliya, Direktor, Admin, IT,
+Texnik. Hammasi /api/v1/app/{bo'lim}/* ostida.
+
+Kirish va ruxsat: `current_user` (Telegram imzolagan initData) + rol
+`PANEL_SECTIONS` bo'yicha SERVERDA tekshiriladi; filial cheklovi (direktor,
+texnik) servislarda. Mijoz yuborgan ID larga ishonilmaydi — har amal bazadagi
+yozuvning o'zidan tekshiriladi.
+
+Mantiq botdan nusxa emas: `services/*_panel.py`, `services/finance.py`,
+`services/director.py` — bot handlerlari ham shularni chaqiradi. Yozuvlar
+atomik (claim_request va boshq.), shuning uchun botdagi tugma va Mini App
+tugmasi bir vaqtda bosilsa ham amal bir marta bajariladi (ikkinchisi 409).
+"""
+import logging
+from typing import Optional
+from urllib.parse import quote
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
+from pydantic import BaseModel, Field
+from starlette.responses import Response
+
+from api.core import ApiError, ok
+from api.routers import miniapp as base
+from api.routers.miniapp import PANEL_SECTIONS, _http_error, _rate_limit, current_user
+from database import queries as q
+from database.db import ROLE_ADMIN
+from services import admin_panel, director, finance, hr_panel, it_panel, tech_panel
+from services import manager as mgr
+from services.manager import ActionError
+
+router = APIRouter(prefix="/app", tags=["Mini App panels"])
+logger = logging.getLogger("hrbot.api.miniapp.panels")
+
+# Excel hisobot og'ir (openpyxl) — alohida, qattiqroq chegara
+base.RATE_LIMITS.setdefault("report", (30, 600))
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def section(name):
+    """Bo'lim ruxsati: foydalanuvchi roli PANEL_SECTIONS[name] ichida bo'lsin."""
+    roles = PANEL_SECTIONS[name]
+
+    async def dep(me=Depends(current_user)):
+        if (me["user"].get("role") or "") not in roles:
+            raise ApiError(403, "forbidden", "Bu bo'limga ruxsat yo'q.")
+        return me
+    return Depends(dep)
+
+
+async def _act(coro):
+    try:
+        return await coro
+    except ActionError as e:
+        raise _http_error(e)
+
+
+def _bot():
+    return base.get_bot()   # testlarda almashtiriladi (miniapp.get_bot)
+
+
+def _write(me, bucket="write"):
+    _rate_limit(me["tg"], bucket)
+
+
+# ================= SO'ROV TANALARI =================
+class ReasonBody(BaseModel):
+    reason: str = Field(..., max_length=1000)
+
+
+class DecisionBody(BaseModel):
+    approve: bool
+    reason: Optional[str] = Field(None, max_length=1000)
+
+
+class RaiseBody(BaseModel):
+    action: str = Field(..., max_length=10)
+    value: Optional[str] = Field(None, max_length=1000)
+
+
+class ArrivalBody(BaseModel):
+    arrived: bool
+
+
+class AppRejectBody(BaseModel):
+    template: Optional[str] = Field(None, max_length=40)
+    reason: Optional[str] = Field(None, max_length=1000)
+
+
+class RoleBody(BaseModel):
+    role: str = Field(..., max_length=20)
+
+
+class StatusBody(BaseModel):
+    status: str = Field(..., max_length=20)
+
+
+class BranchBody(BaseModel):
+    branch_id: int
+
+
+class FineBody(BaseModel):
+    user_id: int
+    amount: str = Field(..., max_length=40)
+    reason: str = Field(..., max_length=500)
+
+
+class RangeBody(BaseModel):
+    months: Optional[int] = None
+    date_from: Optional[str] = Field(None, max_length=10)
+    date_to: Optional[str] = Field(None, max_length=10)
+
+
+class ProfileUpdateBody(BaseModel):
+    scope: str = Field(..., max_length=10)
+    branch_id: Optional[int] = None
+    user_id: Optional[int] = None
+
+
+class NameBody(BaseModel):
+    name: str = Field(..., max_length=120)
+
+
+class FinishBody(BaseModel):
+    cost: Optional[str] = Field(None, max_length=30)
+
+
+class RateBody(BaseModel):
+    stars: int
+    review: Optional[str] = Field(None, max_length=1000)
+
+
+# =====================================================================
+#                                HR
+# =====================================================================
+@router.get("/hr", summary="HR: kutayotgan ishlar soni + filiallar")
+async def hr_home(me=section("hr")):
+    return ok(await hr_panel.dashboard())
+
+
+@router.get("/hr/staff-regs", summary="HR: xodim so'rovlari (new / handled / missing)")
+async def hr_staff_regs(kind: str = "new", me=section("hr")):
+    return ok(await hr_panel.staff_regs(kind))
+
+
+@router.get("/hr/staff-regs/{rid}", summary="HR: xodim so'rovi tafsiloti")
+async def hr_staff_reg(rid: int, me=section("hr")):
+    return ok(await _act(hr_panel.staff_reg_detail(rid)))
+
+
+@router.post("/hr/staff-regs/{rid}/approve", summary="HR: xodim so'rovini tasdiqlash")
+async def hr_staff_reg_approve(rid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hr_panel.approve_staff_reg(_bot(), me["user"], me["tg"], rid)))
+
+
+@router.post("/hr/staff-regs/{rid}/reject", summary="HR: xodim so'rovini rad etish")
+async def hr_staff_reg_reject(rid: int, body: ReasonBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hr_panel.reject_staff_reg(_bot(), me["user"], me["tg"], rid,
+                                                   body.reason)))
+
+
+@router.get("/hr/requests", summary="HR: ochiq so'rovlar (ish vaqti, filial, maosh, dam)")
+async def hr_requests(me=section("hr")):
+    return ok(await hr_panel.pending_requests())
+
+
+@router.post("/hr/work-hours/{rid}", summary="HR: ish vaqti so'rovi — tasdiq / rad")
+async def hr_work_hours(rid: int, body: DecisionBody, me=section("hr")):
+    _write(me)
+    res = await _act(hr_panel.decide_work_hours(_bot(), me["user"], me["tg"], rid,
+                                                body.approve, reason=body.reason))
+    return ok({"id": rid, "status": res["status"], "hours": res["hours"]})
+
+
+@router.post("/hr/transfers/{rid}", summary="HR: filial o'zgartirish so'rovi — tasdiq / rad")
+async def hr_transfer(rid: int, body: DecisionBody, me=section("hr")):
+    _write(me)
+    res = await _act(hr_panel.decide_transfer(_bot(), me["user"], me["tg"], rid, body.approve))
+    return ok({"id": rid, "status": res["status"]})
+
+
+@router.post("/hr/raises/{rid}", summary="HR: maosh so'rovi — approve / reject / offer")
+async def hr_raise(rid: int, body: RaiseBody, me=section("hr")):
+    _write(me)
+    res = await _act(hr_panel.decide_raise(_bot(), me["user"], me["tg"], rid, body.action,
+                                           value=body.value))
+    return ok({"id": rid, "status": res["status"]})
+
+
+@router.post("/hr/dayoff/{rid}", summary="HR: dam olish kunini almashtirish — tasdiq / rad")
+async def hr_dayoff(rid: int, body: DecisionBody, me=section("hr")):
+    _write(me)
+    await _act(mgr.decide_dayoff_request(_bot(), me["user"], me["tg"], rid, body.approve))
+    return ok({"id": rid, "status": "approved" if body.approve else "rejected"})
+
+
+@router.get("/hr/probations", summary="HR: sinov paneli (toifalar bo'yicha)")
+async def hr_probations(branch_id: Optional[int] = None, me=section("hr")):
+    buckets = await hr_panel.probation_buckets(branch_id=branch_id)
+    data = {k: [hr_panel.probation_brief(p) for p in rows[:100]] for k, rows in buckets.items()}
+    data["counts"] = {k: len(rows) for k, rows in buckets.items()}
+    return ok(data)
+
+
+@router.post("/hr/probations/{pid}/permanent", summary="HR: doimiy xodim qilish")
+async def hr_probation_permanent(pid: int, me=section("hr")):
+    _write(me)
+    await _act(hr_panel.make_permanent(_bot(), me["user"], me["tg"], pid))
+    return ok({"id": pid, "status": "passed"})
+
+
+@router.post("/hr/probations/{pid}/nudge", summary="HR: «Ishga keldi?» ni rahbarga qayta yuborish")
+async def hr_probation_nudge(pid: int, me=section("hr")):
+    _write(me)
+    return ok({"id": pid, "sent": await _act(hr_panel.nudge_manager(_bot(), me["user"], pid))})
+
+
+@router.post("/hr/probations/{pid}/arrival", summary="HR: ishga keldi / kelmadi")
+async def hr_probation_arrival(pid: int, body: ArrivalBody, me=section("hr")):
+    _write(me)
+    await _act(mgr.decide_probation_arrival(_bot(), me["user"], me["tg"], pid, body.arrived))
+    return ok({"id": pid, "arrived": body.arrived})
+
+
+@router.get("/hr/employees", summary="HR: xodimlarni qidirish")
+async def hr_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
+                       branch_id: Optional[int] = None, role: Optional[str] = None,
+                       me=section("hr")):
+    return ok(await hr_panel.search_employees(q_, branch_id=branch_id, role=role))
+
+
+@router.get("/hr/employee-options", summary="HR: rol / maqom / filial variantlari")
+async def hr_employee_options(me=section("hr")):
+    return ok({"roles": admin_panel.role_options(), "statuses": admin_panel.status_options(),
+               "branches": [{"id": b["id"], "name": b["name"]} for b in await q.list_branches()]})
+
+
+@router.get("/hr/employees/{uid}", summary="HR: xodim profili")
+async def hr_employee(uid: int, me=section("hr")):
+    return ok(await _act(hr_panel.employee_detail(uid)))
+
+
+@router.post("/hr/employees/{uid}/role", summary="HR/Admin: rolni o'zgartirish")
+async def hr_employee_role(uid: int, body: RoleBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(admin_panel.set_role(_bot(), me["user"], me["tg"], uid, body.role)))
+
+
+@router.post("/hr/employees/{uid}/status", summary="HR/Admin: maqomni o'zgartirish")
+async def hr_employee_status(uid: int, body: StatusBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(admin_panel.set_status(_bot(), me["user"], me["tg"], uid,
+                                                body.status)))
+
+
+@router.post("/hr/employees/{uid}/branch", summary="HR/Admin: boshqa filialga ko'chirish")
+async def hr_employee_branch(uid: int, body: BranchBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(admin_panel.set_branch(_bot(), me["user"], me["tg"], uid,
+                                                body.branch_id)))
+
+
+@router.get("/hr/dismissed", summary="HR: ishdan bo'shaganlar (ko'rish)")
+async def hr_dismissed(q_: Optional[str] = Query(None, alias="q", max_length=100),
+                       branch_id: Optional[int] = None, me=section("hr")):
+    return ok(await hr_panel.dismissed(q_, branch_id))
+
+
+@router.get("/hr/applications", summary="HR: arizalar")
+async def hr_applications(status: str = "new", me=section("hr")):
+    return ok(await hr_panel.applications(status))
+
+
+@router.get("/hr/applications/{aid}", summary="HR: ariza tafsiloti + tayyor rad javoblari")
+async def hr_application(aid: int, me=section("hr")):
+    data = await _act(hr_panel.application_detail(aid))
+    data["reject_templates"] = hr_panel.reject_templates()
+    return ok(data)
+
+
+@router.post("/hr/applications/{aid}/reject", summary="HR: arizani rad etish")
+async def hr_application_reject(aid: int, body: AppRejectBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hr_panel.reject_application(_bot(), me["user"], me["tg"], aid,
+                                                     template=body.template,
+                                                     reason=body.reason)))
+
+
+# =====================================================================
+#                             MOLIYA
+# =====================================================================
+@router.get("/finance", summary="Moliya: jarimalar holati (soni va summasi)")
+async def finance_home(scope: str = "cur", me=section("finance")):
+    return ok(await finance.overview(scope))
+
+
+@router.get("/finance/fines", summary="Moliya: jarimalar ro'yxati (sahifalab)")
+async def finance_fines(status: str = "pending", scope: str = "cur", page: int = 0,
+                        me=section("finance")):
+    return ok(await _act(finance.list_fines(status, scope, page)))
+
+
+@router.get("/finance/fines/{fid}", summary="Moliya: jarima tafsiloti")
+async def finance_fine(fid: int, me=section("finance")):
+    return ok(await _act(finance.fine_detail(fid)))
+
+
+@router.post("/finance/fines/{fid}/execute", summary="Moliya: ✅ ijro etildi")
+async def finance_fine_execute(fid: int, me=section("finance")):
+    _write(me)
+    return ok(finance.fine_brief(await _act(finance.execute(_bot(), me["user"], me["tg"],
+                                                            fid))))
+
+
+@router.post("/finance/fines/{fid}/cancel", summary="Moliya: 🚫 bekor qilish (sabab bilan)")
+async def finance_fine_cancel(fid: int, body: ReasonBody, me=section("finance")):
+    _write(me)
+    return ok(finance.fine_brief(await _act(finance.cancel(_bot(), me["user"], me["tg"], fid,
+                                                           body.reason))))
+
+
+@router.get("/finance/digest", summary="Moliya: 10 kunlik jarimalar ro'yxati")
+async def finance_digest(start: Optional[str] = Query(None, max_length=10),
+                         me=section("finance")):
+    return ok(await _act(finance.digest(start)))
+
+
+@router.post("/finance/digest/{uid}/execute", summary="Moliya: xodimning 10 kunlikdagi "
+                                                      "kutilayotgan jarimalarini ijro etish")
+async def finance_digest_execute(uid: int, start: Optional[str] = Query(None, max_length=10),
+                                 me=section("finance")):
+    _write(me)
+    done = await _act(finance.execute_person(_bot(), me["user"], me["tg"], start, uid))
+    return ok({"user_id": uid, "executed": done})
+
+
+@router.get("/finance/employees", summary="Moliya: xodim qidirish")
+async def finance_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
+                            branch_id: Optional[int] = None, me=section("finance")):
+    return ok(await hr_panel.search_employees(q_, branch_id=branch_id))
+
+
+@router.get("/finance/employees/{uid}/salary", summary="Moliya: yakuniy oylik hisobi")
+async def finance_salary(uid: int, me=section("finance")):
+    return ok(await _act(finance.final_salary(uid)))
+
+
+@router.post("/finance/employees/{uid}/salary/send", summary="Moliya: oylik hisobotini xodimga")
+async def finance_salary_send(uid: int, me=section("finance")):
+    _write(me)
+    await _act(finance.send_salary_report(_bot(), me["user"], me["tg"], uid))
+    return ok({"sent": True})
+
+
+@router.get("/finance/advances", summary="Moliya: avans oluvchilar (karta yashirin)")
+async def finance_advances(me=section("finance")):
+    return ok(await finance.advances())
+
+
+@router.post("/finance/advances/send", summary="Moliya: avans Excel ro'yxatini chatga")
+async def finance_advances_send(me=section("finance")):
+    _write(me, "report")
+    return ok({"count": await _act(finance.send_advances_xlsx(_bot(), me["user"], me["tg"]))})
+
+
+# ---------------- Excel hisobotlar (direktor + moliya) ----------------
+def _range(months, date_from, date_to):
+    try:
+        return director.parse_range(months, date_from, date_to)
+    except ActionError as e:
+        raise _http_error(e)
+
+
+def _check_report(me, kind):
+    if not director.report_allowed(me["user"].get("role"), kind):
+        raise ApiError(403, "forbidden", "Bu hisobotga ruxsat yo'q.")
+
+
+async def _report_file(me, kind, months, date_from, date_to):
+    _check_report(me, kind)
+    if kind == "all":
+        raise ApiError(422, "invalid", "Bir nechta hisobot — «Chatga yuborish» orqali oling.")
+    _write(me, "report")
+    rng = _range(months, date_from, date_to)
+    data, filename, _summary = await director.build_report(kind, rng)
+    ascii_name = "".join(c if c.isascii() and (c.isalnum() or c in "._-") else "_"
+                         for c in filename)
+    await q.add_log(me["tg"], me["user"].get("full_name") or "?", "excel_hisobot",
+                    f"{kind}: {rng.since}..{rng.end:%Y-%m-%d} (ilova, yuklab olish)")
+    return Response(content=data, media_type=XLSX, headers={
+        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; "
+                               f"filename*=UTF-8''{quote(filename)}"})
+
+
+async def _report_send(me, kind, body):
+    _check_report(me, kind)
+    _write(me, "report")
+    rng = _range(body.months, body.date_from, body.date_to)
+    return ok({"sent": await _act(director.send_report(_bot(), me["user"], me["tg"], kind,
+                                                       rng))})
+
+
+@router.get("/finance/reports", summary="Moliya: Excel hisobot turlari")
+async def finance_reports(me=section("finance")):
+    return ok(director.report_kinds(me["user"].get("role")))
+
+
+@router.get("/finance/reports/{kind}/file", summary="Moliya: Excel hisobotni yuklab olish")
+async def finance_report_file(kind: str, months: Optional[int] = None,
+                              date_from: Optional[str] = Query(None, alias="from", max_length=10),
+                              date_to: Optional[str] = Query(None, alias="to", max_length=10),
+                              me=section("finance")):
+    return await _report_file(me, kind, months, date_from, date_to)
+
+
+@router.post("/finance/reports/{kind}/send", summary="Moliya: Excel hisobotni chatga yuborish")
+async def finance_report_send(kind: str, body: RangeBody, me=section("finance")):
+    return await _report_send(me, kind, body)
+
+
+# =====================================================================
+#                             DIREKTOR
+# =====================================================================
+@router.get("/director", summary="Direktor: statistika")
+async def director_home(me=section("director")):
+    data = await director.stats()
+    data["scope_branch"] = await director.branch_scope(me["user"])
+    return ok(data)
+
+
+@router.get("/director/branches", summary="Direktor: filiallar kesimi va reyting")
+async def director_branches(me=section("director")):
+    return ok(await director.branches())
+
+
+@router.get("/director/employees", summary="Direktor: xodimlar (filial cheklovi bilan)")
+async def director_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
+                             branch_id: Optional[int] = None, role: Optional[str] = None,
+                             me=section("director")):
+    return ok(await _act(director.search(me["user"], q_, branch_id, role)))
+
+
+@router.get("/director/employees/{uid}", summary="Direktor: xodim profili")
+async def director_employee(uid: int, me=section("director")):
+    return ok(await _act(director.profile(me["user"], uid)))
+
+
+@router.get("/director/fines", summary="Direktor: jarimalar holati (faqat ko'rish)")
+async def director_fines(scope: str = "cur", me=section("director")):
+    return ok(await finance.overview(scope))
+
+
+@router.get("/director/fines/list", summary="Direktor: jarimalar ro'yxati (faqat ko'rish)")
+async def director_fines_list(status: str = "pending", scope: str = "cur", page: int = 0,
+                              me=section("director")):
+    return ok(await _act(finance.list_fines(status, scope, page)))
+
+
+@router.get("/director/fine-targets", summary="Direktor: jarima bo'limlari")
+async def director_fine_targets(me=section("director")):
+    return ok(director.fine_targets())
+
+
+@router.get("/director/fine-targets/{category}", summary="Direktor: bo'lim xodimlari")
+async def director_fine_people(category: str, me=section("director")):
+    return ok(await _act(director.fine_people(category)))
+
+
+@router.post("/director/fines", summary="Direktor: 💸 jarima qo'llash")
+async def director_fine(body: FineBody, me=section("director")):
+    _write(me)
+    res = await _act(director.create_fine(_bot(), me["user"], me["tg"], body.user_id,
+                                          body.amount, body.reason))
+    return ok({"id": res["id"], "amount": res["amount"]})
+
+
+@router.get("/director/reports", summary="Direktor: Excel hisobot turlari")
+async def director_reports(me=section("director")):
+    return ok(director.report_kinds(me["user"].get("role")))
+
+
+@router.get("/director/reports/{kind}/file", summary="Direktor: Excel hisobotni yuklab olish")
+async def director_report_file(kind: str, months: Optional[int] = None,
+                               date_from: Optional[str] = Query(None, alias="from", max_length=10),
+                               date_to: Optional[str] = Query(None, alias="to", max_length=10),
+                               me=section("director")):
+    return await _report_file(me, kind, months, date_from, date_to)
+
+
+@router.post("/director/reports/{kind}/send", summary="Direktor: Excel hisobotni chatga yuborish")
+async def director_report_send(kind: str, body: RangeBody, me=section("director")):
+    return await _report_send(me, kind, body)
+
+
+# =====================================================================
+#                              ADMIN
+# =====================================================================
+@router.get("/admin", summary="Admin: umumiy statistika")
+async def admin_home(me=section("admin")):
+    return ok(await admin_panel.stats())
+
+
+@router.get("/admin/branches", summary="Admin: filiallar (xodimlar soni bilan)")
+async def admin_branches(me=section("admin")):
+    return ok(await admin_panel.branches())
+
+
+@router.post("/admin/branches/{bid}/dayoff-report",
+             summary="Admin: filialni dam olish hisobotiga kiritish / chiqarish")
+async def admin_branch_dayoff(bid: int, me=section("admin")):
+    _write(me)
+    return ok(await _act(admin_panel.toggle_dayoff_report(me["user"], me["tg"], bid)))
+
+
+@router.get("/admin/profile-update", summary="Admin: ma'lumot yangilash qamrovlari va holati")
+async def admin_profile_update_info(me=section("admin")):
+    return ok(await admin_panel.profile_update_info())
+
+
+@router.post("/admin/profile-update", summary="Admin: 🔄 ma'lumotlarni yangilash so'rovi")
+async def admin_profile_update(body: ProfileUpdateBody, background: BackgroundTasks,
+                               me=section("admin")):
+    _write(me, "submit")
+    ref = body.branch_id if body.scope == "branch" else body.user_id
+    total, tg_ids, label = await _act(admin_panel.start_profile_update(me["user"], body.scope,
+                                                                       ref))
+    # Xabarlar javobdan KEYIN, pauza bilan yuboriladi (yuzlab xodim bo'lsa ham
+    # so'rov kutib qolmaydi)
+    background.add_task(admin_panel.send_profile_update, _bot(), tg_ids, label, total,
+                        me["tg"], me["user"].get("full_name"))
+    return ok({"scope": body.scope, "label": label, "total": total})
+
+
+# =====================================================================
+#                                IT
+# =====================================================================
+@router.get("/it", summary="IT: kadrlar harakati hisoboti (14-sanadan) + filiallar")
+async def it_home(me=section("it")):
+    return ok(await it_panel.report())
+
+
+@router.get("/it/employees", summary="IT: filial xodimlari (branch_id=0 — filialsizlar)")
+async def it_employees(branch_id: int = 0, me=section("it")):
+    return ok(await it_panel.employees(branch_id))
+
+
+@router.post("/it/employees/{uid}/rename", summary="IT: ism-familiyani o'zgartirish")
+async def it_rename(uid: int, body: NameBody, me=section("it")):
+    _write(me)
+    return ok(await _act(it_panel.rename(_bot(), me["user"], me["tg"], uid, body.name)))
+
+
+@router.post("/it/employees/{uid}/branch", summary="IT: boshqa filialga ko'chirish")
+async def it_move(uid: int, body: BranchBody, me=section("it")):
+    _write(me)
+    return ok(await _act(it_panel.move(_bot(), me["user"], me["tg"], uid, body.branch_id)))
+
+
+@router.get("/it/name-changes", summary="IT: ism o'zgartirishlar (joriy davr)")
+async def it_name_changes(me=section("it")):
+    return ok(await it_panel.name_changes())
+
+
+# =====================================================================
+#                              TEXNIK
+# =====================================================================
+@router.get("/tech", summary="Texnik: topshiriqlar soni")
+async def tech_home(me=section("tech")):
+    return ok({"counts": await _act(tech_panel.counts(me["user"])),
+               "is_admin": me["user"].get("role") == ROLE_ADMIN})
+
+
+@router.get("/tech/tasks", summary="Texnik: topshiriqlar (new / active / done / cancelled)")
+async def tech_tasks(bucket: str = "new", me=section("tech")):
+    return ok(await _act(tech_panel.tasks(me["user"], bucket)))
+
+
+@router.get("/tech/tasks/{tid}", summary="Texnik: topshiriq tafsiloti")
+async def tech_task(tid: int, me=section("tech")):
+    task = await q.get_tech_task(tid)
+    is_admin = me["user"].get("role") == ROLE_ADMIN
+    # Texnik — faqat egasiz (yangi) yoki o'z topshirig'i
+    if not task or not (is_admin or task.get("status") == "assigned"
+                        or task.get("tech_user_id") == me["user"]["id"]):
+        raise ApiError(404, "not_found", "Topshiriq topilmadi.")
+    return ok(tech_panel.task_brief(task, for_admin=is_admin, viewer_id=me["user"]["id"]))
+
+
+async def _tech_step(me, tid, step):
+    _write(me)
+    fn = {"accept": tech_panel.accept, "tomorrow": tech_panel.tomorrow,
+          "start": tech_panel.start}[step]
+    task = await _act(fn(_bot(), me["user"], tid))
+    return ok(tech_panel.task_brief(task, for_admin=me["user"].get("role") == ROLE_ADMIN,
+                                    viewer_id=me["user"]["id"]))
+
+
+@router.post("/tech/tasks/{tid}/accept", summary="Texnik: 🤝 qabul qilish")
+async def tech_accept(tid: int, me=section("tech")):
+    return await _tech_step(me, tid, "accept")
+
+
+@router.post("/tech/tasks/{tid}/tomorrow", summary="Texnik: 🕗 ertaga boshlayman")
+async def tech_tomorrow(tid: int, me=section("tech")):
+    return await _tech_step(me, tid, "tomorrow")
+
+
+@router.post("/tech/tasks/{tid}/start", summary="Texnik: ▶️ ishni boshladim")
+async def tech_start(tid: int, me=section("tech")):
+    return await _tech_step(me, tid, "start")
+
+
+@router.post("/tech/tasks/{tid}/finish", summary="Texnik: ✅ tugatdim (xarajat ixtiyoriy)")
+async def tech_finish(tid: int, body: FinishBody, me=section("tech")):
+    _write(me)
+    try:
+        cost = tech_panel.parse_cost(body.cost)
+    except ActionError as e:
+        raise _http_error(e)
+    task = await _act(tech_panel.finish(_bot(), me["user"], tid, cost=cost))
+    return ok(tech_panel.task_brief(task, for_admin=me["user"].get("role") == ROLE_ADMIN,
+                                    viewer_id=me["user"]["id"]))
+
+
+@router.post("/tech/tasks/{tid}/rate", summary="Rahbar/Admin: ⭐ texnik ishini baholash")
+async def tech_rate(tid: int, body: RateBody, me=Depends(current_user)):
+    # Bo'lim ruxsati emas: faqat so'rovni yuborgan rahbar yoki admin (servisda)
+    _write(me)
+    return ok(await _act(tech_panel.rate(_bot(), me["user"], me["tg"], tid, body.stars,
+                                         body.review)))

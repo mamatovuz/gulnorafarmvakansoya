@@ -695,26 +695,10 @@ async def acc_meds_list(call: CallbackQuery):
 async def _compute_final_salary(uid):
     """Yakuniy oylikni chegirmalar bilan hisoblaydi. Dict qaytaradi.
 
-    Chegirmalar: jarimalar, olingan avans, dorilar va KPI kesish. Davomat
-    (kelmagan kun / kechikish) tizimdan olib tashlangani uchun endi
-    hisobga olinmaydi."""
-    profile = await q.get_employee_profile(uid)
-    period = _period_now()
-    base = parse_money((profile or {}).get("monthly_salary")) or 0
-
-    fines_sum = await q.fines_total(uid, period)
-    advance_sum = await q.advance_total(uid, period)
-    med_sum, med_cnt = await q.medicines_total(uid, period)
-    kpi_sum, kpi_cnt = await q.deductions_total(uid, period)
-
-    final = base - fines_sum - advance_sum - med_sum - kpi_sum
-    return {
-        "profile": profile, "period": period, "base": base,
-        "fines_sum": fines_sum, "advance_sum": advance_sum,
-        "med_sum": med_sum, "med_cnt": med_cnt,
-        "kpi_sum": kpi_sum, "kpi_cnt": kpi_cnt,
-        "final": max(0, round(final)),
-    }
+    Mantiq `services.finance.compute_final_salary` da — Mini App bilan umumiy
+    (jarimalar, olingan avans, dorilar va KPI kesish)."""
+    from services.finance import compute_final_salary
+    return await compute_final_salary(uid)
 
 
 @router.callback_query(F.data.startswith("accfinal:"))

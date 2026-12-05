@@ -65,6 +65,14 @@
       approved: "Tasdiqlandi ✅", rejected: "Rad etildi", marked: "Belgilandi",
       error: "Xatolik yuz berdi", netError: "Internet aloqasini tekshiring",
       forbidden: "Bu bo'limga ruxsat yo'q",
+      employee: "Mening kabinetim", employeeHint: "Profil, jarimalar, so'rovlar, HR ga murojaat",
+      tabProfile: "👤 Profil", tabMyFines: "💸 Jarimalar", tabMyRequests: "📋 So'rovlarim",
+      tabHrRequest: "📩 HR ga murojaat", tabDayoff: "🔄 Dam olish kuni",
+      noFines: "Jarima yo'q 🎉", thisMonth: "Shu oy", prevMonth: "O'tgan oy",
+      reqHours: "Ish vaqtini o'zgartirish", reqRaise: "Maosh oshirish", reqTransfer: "Boshqa filialga ko'chish",
+      reqOther: "Boshqa masalada", reqHoursQ: "Qaysi vaqtda ishlamoqchisiz? (masalan 09:00 - 18:00)",
+      reqRaiseQ: "Qancha maosh so'raysiz?", reqOtherQ: "Murojaatingizni yozing", reqTransferTo: "Qaysi filialga?",
+      reqSent: "So'rov HR ga yuborildi ✅", newRestDay: "Yangi dam olish kuni",
     },
     ru: {
       loading: "Загрузка…", retry: "Повторить", back: "Назад", next: "Далее",
@@ -110,6 +118,14 @@
       approved: "Подтверждено ✅", rejected: "Отклонено", marked: "Отмечено",
       error: "Произошла ошибка", netError: "Проверьте подключение к интернету",
       forbidden: "Нет доступа к этому разделу",
+      employee: "Мой кабинет", employeeHint: "Профиль, штрафы, запросы, обращение в HR",
+      tabProfile: "👤 Профиль", tabMyFines: "💸 Штрафы", tabMyRequests: "📋 Мои запросы",
+      tabHrRequest: "📩 Обращение в HR", tabDayoff: "🔄 Выходной день",
+      noFines: "Штрафов нет 🎉", thisMonth: "Этот месяц", prevMonth: "Прошлый месяц",
+      reqHours: "Смена рабочего времени", reqRaise: "Повышение зарплаты", reqTransfer: "Перевод в другой филиал",
+      reqOther: "Другой вопрос", reqHoursQ: "В какое время хотите работать? (например 09:00 - 18:00)",
+      reqRaiseQ: "Какую зарплату просите?", reqOtherQ: "Напишите обращение", reqTransferTo: "В какой филиал?",
+      reqSent: "Запрос отправлен в HR ✅", newRestDay: "Новый выходной день",
     },
   };
   const t = (key, ...args) => {
@@ -181,6 +197,7 @@
     } catch (_) {
       throw new ApiError(t("netError"), "network", 0);
     }
+    if (method !== "GET") MGR.homeAt = 0;   // o'zgartirishdan keyin hisoblar yangilansin
     let json = {};
     try { json = await res.json(); } catch (_) { /* bo'sh javob */ }
     if (!res.ok || !json.success) {
@@ -254,6 +271,10 @@
       if (parts[0] === "form") return await renderForm(parts[1], parts[2]);
       if (parts[0] === "vacancies") return await renderVacancies();
       if (parts[0] === "manager") return await renderManager(parts[1] || "plans");
+      if (parts[0] === "employee") return await renderEmployee(parts[1] || "profile");
+      // 3-bosqich panellari (miniapp/panels.js): #/hr, #/finance, #/director ...
+      const panel = window.GFPanels && window.GFPanels.routes[parts[0]];
+      if (panel) { if (!ME) await loadMe(); return await panel(parts.slice(1)); }
       return go("#/");
     } catch (e) {
       renderError(e);
@@ -304,7 +325,13 @@
       rows.push(sectionRow("🔄", t("staffUpdate"), ME.position || t("staffUpdateHint"),
         "#/form/staff_update", ME.needs_update ? h("span", { class: "badge off" }, "!") : draftBadge("staff_update")));
     }
+    if (s.has("employee")) rows.push(sectionRow("👤", t("employee"), t("employeeHint"), "#/employee"));
     if (s.has("manager")) rows.push(sectionRow("🏢", t("manager"), t("managerHint"), "#/manager"));
+    const meta = (window.GFPanels && window.GFPanels.meta) || {};
+    for (const name of ME.sections) {
+      const m = meta[name];
+      if (m) rows.push(sectionRow(m.icon, m.title[LANG] || m.title.uz, (m.hint || {})[LANG] || (m.hint || {}).uz, "#/" + name));
+    }
     if (s.has("apply")) rows.push(sectionRow("📝", t("apply"), t("applyHint"), "#/form/apply", draftBadge("apply")));
     if (s.has("staff_reg")) rows.push(sectionRow("🏢", t("staffReg"), t("staffRegHint"), "#/form/staff_reg", draftBadge("staff_reg")));
     rows.push(sectionRow("💼", t("vacancies"), t("vacanciesHint"), "#/vacancies"));
@@ -625,7 +652,11 @@
     setBack("#/");
     loadingView(4);
     if (!ME) await loadMe();
-    const home = await api("GET", "/manager" + qs());
+    // Tablar orasida o'tishda bosh ma'lumot 20 soniya keshdan olinadi
+    const fresh = MGR.home && MGR.homeAt > Date.now() - 20000 && MGR.homeBid === MGR.branchId;
+    const home = fresh ? MGR.home : await api("GET", "/manager" + qs());
+    MGR.homeAt = fresh ? MGR.homeAt : Date.now();
+    MGR.homeBid = MGR.branchId;
     if (!home.branch) {
       // Admin: avval filial tanlanadi
       return mount(h("h2", null, t("chooseBranch")), h("div", { class: "list" },
@@ -795,6 +826,122 @@
       } catch (e) { toast(e.message, true); }
     });
   }
+
+  // ---------------- XODIM (2-bosqich) ----------------
+  const WEEKDAYS = { uz: ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"],
+                     ru: ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"] };
+  const PROFILE_LABELS = {
+    full_name: "👤", position: "💼", branch_name: "🏢", phone: "📱", parent_phone: "👪",
+    birth_date: "📅", address: "📍", work_hours: "🕒", rest_day: "🛌", education: "🎓",
+    monthly_salary: "💰", since: "⏳",
+  };
+
+  async function renderEmployee(tab) {
+    setBack("#/");
+    loadingView(4);
+    if (!ME) await loadMe();
+    const tabs = [["profile", t("tabProfile")], ["fines", t("tabMyFines")], ["requests", t("tabMyRequests")],
+                  ["hr", t("tabHrRequest")], ["dayoff", t("tabDayoff")]];
+    const content = h("div");
+    mount(h("div", { class: "top" }, h("div", { class: "mark", "aria-hidden": "true" }, "👤"),
+      h("div", null, h("h1", null, ME.name || ""), h("div", { class: "sub" }, [ME.position, ME.branch].filter(Boolean).join(" · ")))),
+      h("div", { class: "tabs", role: "tablist" }, ...tabs.map(([key, label]) =>
+        h("button", { class: "tab" + (key === tab ? " active" : ""), type: "button", role: "tab",
+                      onclick: () => go(`#/employee/${key}`) }, label))),
+      content);
+    const views = { profile: viewProfile, fines: viewMyFines, requests: viewMyRequests, hr: viewHrRequest, dayoff: viewDayoff };
+    await (views[tab] || viewProfile)(content);
+  }
+
+  async function viewProfile(box) {
+    const p = await api("GET", "/employee/profile");
+    box.replaceChildren(h("div", { class: "list" }, ...Object.keys(PROFILE_LABELS).filter((k) => p[k]).map((k) =>
+      h("div", { class: "row plain" }, h("span", { class: "ico", "aria-hidden": "true" }, PROFILE_LABELS[k]),
+        h("span", { class: "body" }, h("div", { class: "title" }, String(p[k])))))),
+      h("div", { class: "stack" }, h("button", { class: "btn secondary", type: "button", onclick: () => go("#/form/staff_update") }, "🔄 " + t("staffUpdate"))));
+  }
+
+  async function viewMyFines(box) {
+    const f = await api("GET", "/employee/fines");
+    box.replaceChildren();
+    const block = (title, items) => {
+      box.append(h("h2", null, title));
+      if (!items.length) return box.append(h("div", { class: "empty" }, t("noFines")));
+      items.forEach((x) => box.append(h("div", { class: "req" }, h("div", { class: "title" }, `💸 ${x.amount}`),
+        h("div", { class: "meta" }, `${x.reason || "—"}\n${x.source} · ${x.date} · ${x.status}`))));
+    };
+    block(`${t("thisMonth")} (${f.this_period})`, f.this);
+    block(`${t("prevMonth")} (${f.prev_period})`, f.prev);
+  }
+
+  async function viewMyRequests(box) {
+    const r = await api("GET", "/employee/requests");
+    box.replaceChildren();
+    const groups = [["work_hours", "🕒 " + t("reqHours")], ["raise", "💸 " + t("reqRaise")],
+                    ["transfer", "🏢 " + t("reqTransfer")], ["dayoff", "🔄 " + t("tabDayoff")]];
+    let any = false;
+    for (const [key, title] of groups) {
+      const items = r[key] || [];
+      if (!items.length) continue;
+      any = true;
+      box.append(h("h2", null, title), h("div", { class: "list" }, ...items.map((x) => h("div", { class: "row plain" },
+        h("span", { class: "body" }, h("div", { class: "title" }, x.what || "—"),
+          h("div", { class: "meta" }, [x.date, x.offered_amount ? `HR: ${x.offered_amount}` : null, x.reject_reason].filter(Boolean).join(" · "))),
+        h("span", { class: "badge" + (x.status === "rejected" ? " off" : x.status === "pending" || x.status === "new" ? " warn" : "") }, x.status_label)))));
+    }
+    if (!any) box.append(h("div", { class: "empty" }, t("noRequests")));
+  }
+
+  async function viewHrRequest(box) {
+    box.replaceChildren();
+    const kinds = [["hours", "🕒 " + t("reqHours")], ["raise", "💸 " + t("reqRaise")],
+                   ["transfer", "🏢 " + t("reqTransfer")], ["other", "✉️ " + t("reqOther")]];
+    const form = h("div");
+    const pick = async (kind) => {
+      form.replaceChildren();
+      hideMain();
+      if (kind === "transfer") {
+        const branches = await api("GET", "/employee/transfer-branches");
+        const sel = select(branches.map((b) => [b.id, b.name]));
+        form.append(labeled(t("reqTransferTo"), sel));
+        return setMain(t("send"), async () => {
+          try { await api("POST", "/employee/transfer", { branch_id: Number(sel.value) }); toast(t("reqSent")); go("#/employee/requests"); }
+          catch (e) { toast(e.message, true); }
+        });
+      }
+      const input = kind === "other" ? h("textarea", { class: "field", maxlength: 3000 })
+        : h("input", { class: "field", maxlength: 40, inputmode: kind === "raise" ? "numeric" : "text",
+                       placeholder: kind === "hours" ? "09:00 - 18:00" : "5 000 000" });
+      form.append(labeled(kind === "hours" ? t("reqHoursQ") : kind === "raise" ? t("reqRaiseQ") : t("reqOtherQ"), input));
+      const path = { hours: "/employee/work-hours", raise: "/employee/raise", other: "/employee/message" }[kind];
+      setMain(t("send"), async () => {
+        try { await api("POST", path, { value: input.value }); toast(t("reqSent")); go(kind === "other" ? "#/employee/profile" : "#/employee/requests"); }
+        catch (e) { toast(e.message, true); }
+      });
+    };
+    box.append(h("div", { class: "options" }, ...kinds.map(([k, label]) =>
+      h("button", { class: "opt", type: "button", onclick: () => pick(k).catch((e) => toast(e.message, true)) }, label))), form);
+  }
+
+  async function viewDayoff(box) {
+    const p = await api("GET", "/employee/profile");
+    box.replaceChildren();
+    const days = WEEKDAYS[LANG] || WEEKDAYS.uz;
+    const sel = select(days.map((d, i) => [WEEKDAYS.uz[i], d]));
+    const reason = h("textarea", { class: "field", maxlength: 500 });
+    box.append(h("div", { class: "notice ok" }, t("restDay", p.rest_day || "—")),
+      labeled(t("newRestDay"), sel), labeled(t("reason"), reason));
+    setMain(t("send"), async () => {
+      try { await api("POST", "/employee/dayoff", { to_day: sel.value, reason: reason.value }); toast(t("reqSent")); go("#/employee/requests"); }
+      catch (e) { toast(e.message, true); }
+    });
+  }
+
+  // Panellar (miniapp/panels.js) uchun umumiy yordamchilar
+  window.GF = {
+    api, h, t, mount, setMain, hideMain, setBack, go, toast, ask, haptic, loadingView,
+    renderError, labeled, select, me: () => ME, lang: () => LANG,
+  };
 
   // ---------------- ISHGA TUSHIRISH ----------------
   function start() {

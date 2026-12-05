@@ -742,6 +742,14 @@ async def emp_manage_set_branch(call: CallbackQuery, bot: Bot):
     branch = await q.get_branch(bid)
     bname = branch["name"] if branch else f"#{bid}"
     me = await q.get_user(call.from_user.id)
+    if old_branch != bid:
+        # Kadrlar harakati (IT hisoboti) — filial so'rovi va IT ko'chirishi kabi
+        old_br = await q.get_branch(old_branch) if old_branch else None
+        await q.add_hr_event(
+            "transferred", user_id=uid, full_name=profile.get("full_name"),
+            old_value=old_br["name"] if old_br else "—", new_value=bname, branch_id=bid,
+            details="ma'lumotlarni o'zgartirish", created_by=me["id"] if me else None,
+        )
     await q.add_log(
         call.from_user.id, me["full_name"] if me else "?",
         "xodim_filial_ozgartirildi",
@@ -932,6 +940,12 @@ async def branch_change_all_go(call: CallbackQuery, bot: Bot):
     await call.answer("Ko'chirilmoqda…")
     moved = await q.move_all_in_branch(from_bid, to_bid)
     me = await q.get_user(call.from_user.id)
+    for m in (moved if from_bid != to_bid else []):
+        await q.add_hr_event(
+            "transferred", user_id=m.get("user_id"), full_name=m.get("full_name"),
+            old_value=sname, new_value=dname, branch_id=to_bid,
+            details="butun filial ko'chirildi", created_by=me["id"] if me else None,
+        )
     await q.add_log(
         call.from_user.id, me["full_name"] if me else "?",
         "butun_filial_kochirildi", f"{sname} -> {dname}: {len(moved)} ta",
@@ -1092,6 +1106,11 @@ async def branch_change_apply(call: CallbackQuery, bot: Bot):
     name = profile.get("full_name") or "-"
 
     me = await q.get_user(call.from_user.id)
+    await q.add_hr_event(
+        "transferred", user_id=uid, full_name=profile.get("full_name"),
+        old_value=old_bname, new_value=new_bname, branch_id=bid,
+        details="filial almashtirish", created_by=me["id"] if me else None,
+    )
     await q.add_log(
         call.from_user.id, me["full_name"] if me else "?",
         "xodim_filial_almashtirildi", f"{name}: {old_branch_id} -> {bid}",

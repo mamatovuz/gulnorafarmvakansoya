@@ -72,6 +72,16 @@ def _sniff(raw):
         return "application/pdf"
     return None
 
+# Rol panellari (3-bosqich): bo'lim nomi -> ruxsat etilgan rollar
+PANEL_SECTIONS = {
+    "hr": ("hr", "admin"),
+    "finance": ("accountant", "admin"),
+    "director": ("director", "admin"),
+    "admin": ("admin",),
+    "it": ("it", "admin"),
+    "tech": ("tech", "admin"),
+}
+
 ROLE_TITLES = {
     "candidate": "Nomzod", "employee": "Xodim", "pharmacist": "Farmatsevt",
     "manager": "Filial rahbari", "director": "Direktor", "accountant": "Moliya bo'limi",
@@ -138,9 +148,13 @@ async def me_info(me=Depends(current_user)):
     if role == ROLE_CANDIDATE:
         sections += ["apply", "staff_reg"]
     if profile:
-        sections.append("staff_update")
+        sections += ["employee", "staff_update"]
     if role in mgr.MANAGER_ROLES:
         sections.append("manager")
+    # 3-bosqich panellari (api/routers/miniapp_panels.py) — rolga qarab
+    for name, roles in PANEL_SECTIONS.items():
+        if role in roles:
+            sections.append(name)
     return ok({
         "tg_id": me["tg"], "lang": me["lang"],
         "name": user.get("full_name") or me["tg_name"],
@@ -450,19 +464,11 @@ async def manager_home(branch_id: Optional[int] = None, me=Depends(current_user)
             {"id": b["id"], "name": b["name"]} for b in await q.list_branches()]})
     user, bid = await _manager(me, branch_id)
     branch = await q.get_branch(bid)
-    probs = [p for p in await q.list_probations(status="awaiting", limit=200)
-             if p.get("branch_id") == bid]
+    counts = await q.branch_dashboard_counts(bid)   # bitta so'rov
     plans = await _plans(user, bid)
-    return ok({
-        "branch": {"id": bid, "name": (branch or {}).get("name")},
-        "counts": {
-            "employees": len(await q.list_employee_profiles(branch_id=bid)),
-            "dayoff_requests": len(await q.list_dayoff_requests(status="new", branch_id=bid)),
-            "probations": len(probs),
-            "plans_pending": sum(1 for p in plans if p["status"] != "confirmed"
-                                 and not p["locked"]),
-        },
-    })
+    counts["plans_pending"] = sum(1 for p in plans if p["status"] != "confirmed"
+                                  and not p["locked"])
+    return ok({"branch": {"id": bid, "name": (branch or {}).get("name")}, "counts": counts})
 
 
 @router.get("/manager/employees", summary="Filial xodimlari")
@@ -546,8 +552,7 @@ async def manager_dayoff_decide(rid: int, body: Decision, branch_id: Optional[in
 @router.get("/manager/probations", summary="«Ishga keldi» tasdig'ini kutayotganlar")
 async def manager_probations(branch_id: Optional[int] = None, me=Depends(current_user)):
     _user, bid = await _manager(me, branch_id)
-    rows = [p for p in await q.list_probations(status="awaiting", limit=200)
-            if p.get("branch_id") == bid]
+    rows = await q.list_probations(status="awaiting", limit=100, branch_id=bid)
     return ok([{
         "id": p["id"], "full_name": p.get("full_name"), "position": p.get("position"),
         "start_date": p.get("start_date"), "kind": p.get("kind"), "shift": p.get("shift"),
@@ -617,3 +622,78 @@ async def manager_fine(body: FineCreate, me=Depends(current_user)):
     except mgr.ActionError as e:
         raise _http_error(e)
     return ok({"id": fid})
+
+
+# ================= XODIM (2-bosqich): profil, jarimalar, murojaatlar =================
+from services import employee as emp_svc  # noqa: E402
+
+
+async def _emp(call, *args):
+    try:
+        return await call(*args)
+    except mgr.ActionError as e:
+        raise _http_error(e)
+
+
+@router.get("/employee/profile", summary="Mening profilim")
+async def employee_profile(me=Depends(current_user)):
+    return ok(await _emp(emp_svc.profile, me["user"]))
+
+
+@router.get("/employee/fines", summary="Mening jarimalarim (joriy va o'tgan oy)")
+async def employee_fines(me=Depends(current_user)):
+    return ok(await _emp(emp_svc.my_fines, me["user"]))
+
+
+@router.get("/employee/requests", summary="Mening so'rovlarim holati")
+async def employee_requests(me=Depends(current_user)):
+    return ok(await _emp(emp_svc.my_requests, me["user"]))
+
+
+@router.get("/employee/transfer-branches", summary="Ko'chish mumkin bo'lgan filiallar")
+async def employee_transfer_branches(me=Depends(current_user)):
+    return ok(await _emp(emp_svc.transfer_branches, me["user"]))
+
+
+class TextBody(BaseModel):
+    value: str = Field(..., max_length=3000)
+
+
+class BranchBody(BaseModel):
+    branch_id: int
+
+
+class DayoffBody(BaseModel):
+    to_day: str = Field(..., max_length=40)
+    reason: Optional[str] = Field(None, max_length=500)
+
+
+@router.post("/employee/work-hours", summary="🕒 Ish vaqtini o'zgartirish so'rovi")
+async def employee_work_hours(body: TextBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "submit")
+    return ok({"id": await _emp(emp_svc.submit_work_hours, get_bot(), me["user"], body.value)})
+
+
+@router.post("/employee/raise", summary="💸 Maosh oshirish so'rovi")
+async def employee_raise(body: TextBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "submit")
+    return ok({"id": await _emp(emp_svc.submit_raise, get_bot(), me["user"], body.value)})
+
+
+@router.post("/employee/transfer", summary="🏢 Boshqa filialga ko'chirish so'rovi")
+async def employee_transfer(body: BranchBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "submit")
+    return ok({"id": await _emp(emp_svc.submit_transfer, get_bot(), me["user"], body.branch_id)})
+
+
+@router.post("/employee/message", summary="✉️ HR ga boshqa masalada murojaat")
+async def employee_message(body: TextBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "submit")
+    return ok({"sent": await _emp(emp_svc.submit_hr_message, get_bot(), me["user"], body.value)})
+
+
+@router.post("/employee/dayoff", summary="🔄 Dam olish kunini almashtirish so'rovi")
+async def employee_dayoff(body: DayoffBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "submit")
+    return ok({"id": await _emp(emp_svc.submit_dayoff, get_bot(), me["user"],
+                                body.to_day, body.reason)})

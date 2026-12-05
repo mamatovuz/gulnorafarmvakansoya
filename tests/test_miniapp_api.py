@@ -352,3 +352,74 @@ def test_miniapp_page_is_served_for_telegram(env):
     # /app ga o'xshash boshqa yo'llar Mini App sarlavhasini olmaydi
     other = env.get("/application-x")
     assert "web.telegram.org" not in other.headers.get("content-security-policy", "")
+
+
+# ======================= XODIM KABINETI (2-bosqich) =======================
+def test_employee_section_profile_and_fines(env, bot):
+    _seed(env)
+    me = env.get(f"{APP}/me", headers=H(EMP_TG)).json()["data"]
+    assert "employee" in me["sections"]
+    assert env.get(f"{APP}/employee/profile", headers=H(CAND_TG)).status_code == 403
+    p = env.get(f"{APP}/employee/profile", headers=H(EMP_TG)).json()["data"]
+    assert p["position"] == "Farmatsevt" and p["rest_day"] == "Yakshanba"
+    from api.core import now_tk
+    sql(env, "INSERT INTO fines (employee_user_id,branch_id,period,amount,reason,source,created_by) "
+             "VALUES (8803,981,?,?,?,?,8802)", (now_tk().strftime("%Y-%m"), "100 000 so'm",
+                                                 "Kech qoldi", "manager"))
+    f = env.get(f"{APP}/employee/fines", headers=H(EMP_TG)).json()["data"]
+    assert len(f["this"]) == 1 and f["this"][0]["source"] == "Filial rahbari"
+    assert f["total_this"] == 100000
+
+
+def test_employee_requests_go_to_hr_with_bot_buttons(env, bot):
+    _seed(env)
+    r = env.post(f"{APP}/employee/work-hours", headers=H(EMP_TG), json={"value": "abc"})
+    assert r.status_code == 422
+    r = env.post(f"{APP}/employee/work-hours", headers=H(EMP_TG), json={"value": "9-18"})
+    assert r.status_code == 200
+    rid = r.json()["data"]["id"]
+    assert sql(env, "SELECT requested_hours FROM work_hour_requests WHERE id=?", (rid,))[0][
+        "requested_hours"] == "09:00 - 18:00"
+    hr_cards = [m for m in bot.sent if m["chat_id"] == HR_TG]
+    assert hr_cards and any(b.callback_data == f"hrwh_ok:{rid}"
+                            for row in hr_cards[-1]["markup"].inline_keyboard for b in row)
+    # Ochiq so'rov bor — ikkinchisi rad etiladi
+    assert env.post(f"{APP}/employee/work-hours", headers=H(EMP_TG),
+                    json={"value": "10-19"}).status_code == 409
+    assert env.post(f"{APP}/employee/raise", headers=H(EMP_TG),
+                    json={"value": "6 000 000"}).status_code == 200
+    branches = env.get(f"{APP}/employee/transfer-branches", headers=H(EMP_TG)).json()["data"]
+    assert 981 not in [b["id"] for b in branches]
+    assert env.post(f"{APP}/employee/transfer", headers=H(EMP_TG),
+                    json={"branch_id": 982}).status_code == 200
+    reqs = env.get(f"{APP}/employee/requests", headers=H(EMP_TG)).json()["data"]
+    assert reqs["work_hours"][0]["status"] == "pending"
+    assert reqs["transfer"][0]["what"] == "Boshqa filial"
+
+
+def test_employee_dayoff_request_reaches_manager(env, bot):
+    _seed(env)
+    bad = env.post(f"{APP}/employee/dayoff", headers=H(EMP_TG),
+                   json={"to_day": "Yakshanba", "reason": "x"})
+    assert bad.status_code == 422            # hozirgi dam kuni bilan bir xil
+    r = env.post(f"{APP}/employee/dayoff", headers=H(EMP_TG),
+                 json={"to_day": "Juma", "reason": "Oilaviy"})
+    assert r.status_code == 200
+    rid = r.json()["data"]["id"]
+    assert any(m["chat_id"] == MGR_TG for m in bot.sent)       # filial rahbariga
+    assert env.post(f"{APP}/employee/dayoff", headers=H(EMP_TG),
+                    json={"to_day": "Juma"}).status_code == 409  # takror
+    # Rahbar Mini App'da tasdiqlaydi — profilga yoziladi
+    assert env.post(f"{APP}/manager/dayoff-requests/{rid}", headers=H(MGR_TG),
+                    json={"approve": True}).status_code == 200
+    assert sql(env, "SELECT rest_day FROM employee_profiles WHERE user_id=8803")[0][
+        "rest_day"] == "Juma"
+
+
+def test_employee_message_to_hr_is_escaped(env, bot):
+    _seed(env)
+    r = env.post(f"{APP}/employee/message", headers=H(EMP_TG),
+                 json={"value": "Salom <b>HR</b> & yordam"})
+    assert r.status_code == 200
+    msg = next(m for m in bot.sent if m["chat_id"] == HR_TG)
+    assert "&lt;b&gt;HR&lt;/b&gt; &amp; yordam" in msg["text"]

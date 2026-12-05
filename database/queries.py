@@ -1780,22 +1780,31 @@ async def fines_between(since, until, employee_user_id=None):
         await db.close()
 
 
-async def fines_status_counts(period=None):
-    """{'pending': (soni, summa), 'executed': ..., 'cancelled': ...}."""
-    db = await _conn()
+async def fines_status_counts(period=None, branch_id=None):
+    """{'pending': (soni, summa), 'executed': ..., 'cancelled': ...}.
+
+    SQL da GROUP BY bilan sanaladi (avval barcha qatorlar Python'ga yuklanardi).
+    `branch_id` — jarima (bo'lmasa xodim profili) filiali bo'yicha."""
+    db = await _conn_money()
     try:
-        sql = "SELECT status, amount FROM fines"
-        params = []
+        sql = ("SELECT CASE WHEN f.status IN ('executed','cancelled') THEN f.status "
+               "ELSE 'pending' END AS st, COUNT(*) AS cnt, "
+               "COALESCE(SUM(pydigits(f.amount)), 0) AS total FROM fines f")
+        where, params = [], []
+        if branch_id:
+            sql += " LEFT JOIN employee_profiles ep ON ep.user_id=f.employee_user_id"
+            where.append("COALESCE(f.branch_id, ep.branch_id)=?")
+            params.append(branch_id)
         if period:
-            sql += " WHERE period=?"
+            where.append("f.period=?")
             params.append(period)
-        cur = await db.execute(sql, params)
-        out = {k: [0, 0] for k in ("pending", "executed", "cancelled")}
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        cur = await db.execute(sql + " GROUP BY st", params)
+        out = {k: (0, 0) for k in ("pending", "executed", "cancelled")}
         for r in await cur.fetchall():
-            st = r["status"] if r["status"] in out else "pending"
-            out[st][0] += 1
-            out[st][1] += _digits_to_int(r["amount"])
-        return {k: tuple(v) for k, v in out.items()}
+            out[r["st"]] = (r["cnt"], r["total"] or 0)
+        return out
     finally:
         await db.close()
 
@@ -4447,13 +4456,17 @@ async def get_probation(pid):
 
 
 async def list_probations(status=None, limit=30, kind=None, statuses=None,
-                          newest_first=False):
+                          newest_first=False, branch_id=None):
     """Sinov/o'rganish yozuvlari. `newest_first=True` — eng oxirgi tugaganlari
-    birinchi (aks holda eng yaqin tugaydiganlari birinchi)."""
+    birinchi (aks holda eng yaqin tugaydiganlari birinchi). `branch_id` — faqat
+    shu filial (Python'da filtrlash o'rniga SQL da)."""
     db = await _conn()
     try:
         sql = _PROBATION_SELECT + " WHERE 1=1"
         params = []
+        if branch_id:
+            sql += " AND p.branch_id=?"
+            params.append(branch_id)
         if status:
             sql += " AND p.status=?"
             params.append(status)
@@ -4504,6 +4517,51 @@ async def set_probation_status_if(pid, new_status, expected_status):
         )
         await db.commit()
         return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def list_user_requests(user_id, limit=5):
+    """Xodimning oxirgi so'rovlari holati (Mini App «Mening so'rovlarim»):
+    ish vaqti, maosh, filial ko'chirish, dam olish kuni — bitta ulanishda."""
+    db = await _conn()
+    try:
+        out = {}
+        queries = {
+            "work_hours": "SELECT id, requested_hours AS what, status, reject_reason, "
+                          "created_at FROM work_hour_requests WHERE user_id=?",
+            "raise": "SELECT id, requested_amount AS what, offered_amount, last_offer_by, "
+                     "final_amount, status, reject_reason, created_at "
+                     "FROM salary_raise_requests WHERE user_id=?",
+            "transfer": "SELECT t.id, b.name AS what, t.status, t.created_at "
+                        "FROM branch_transfer_requests t "
+                        "LEFT JOIN branches b ON b.id=t.to_branch_id WHERE t.user_id=?",
+            "dayoff": "SELECT id, from_day || ' → ' || to_day AS what, status, created_at "
+                      "FROM dayoff_requests WHERE user_id=?",
+        }
+        for key, sql in queries.items():
+            # 1-ustun har doim so'rov id si (JOIN da «id» noaniq bo'lmasin)
+            cur = await db.execute(sql + f" ORDER BY 1 DESC LIMIT {int(limit)}", (user_id,))
+            out[key] = [dict(r) for r in await cur.fetchall()]
+        return out
+    finally:
+        await db.close()
+
+
+async def branch_dashboard_counts(branch_id):
+    """Rahbar paneli raqamlari — bitta ulanishda, ro'yxatlarni yuklamasdan."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT
+                 (SELECT COUNT(*) FROM employee_profiles WHERE branch_id=?) AS employees,
+                 (SELECT COUNT(*) FROM dayoff_requests
+                   WHERE branch_id=? AND status='new') AS dayoff_requests,
+                 (SELECT COUNT(*) FROM probations
+                   WHERE branch_id=? AND status='awaiting') AS probations""",
+            (branch_id, branch_id, branch_id),
+        )
+        return dict(await cur.fetchone())
     finally:
         await db.close()
 
@@ -4690,23 +4748,27 @@ async def get_raise_request(rid):
 
 
 async def set_raise_offer(rid, amount, offer_by):
-    """So'rovga yangi taklif yozadi. offer_by: 'employee' yoki 'hr'."""
+    """So'rovga yangi taklif yozadi. offer_by: 'employee' yoki 'hr'.
+
+    ATOMIK: faqat hali ochiq (pending) so'rovga yoziladi — boshqa HR allaqachon
+    tasdiqlagan/rad etgan so'rov qayta ochilib qolmasin. Yozilgan bo'lsa True."""
     db = await _conn()
     try:
         if offer_by == "hr":
-            await db.execute(
+            cur = await db.execute(
                 "UPDATE salary_raise_requests SET offered_amount=?, last_offer_by='hr', "
-                "status='pending', updated_at=datetime('now','+5 hours') WHERE id=?",
+                "updated_at=datetime('now','+5 hours') WHERE id=? AND status='pending'",
                 (amount, rid),
             )
         else:
-            await db.execute(
+            cur = await db.execute(
                 "UPDATE salary_raise_requests SET requested_amount=?, "
-                "last_offer_by='employee', status='pending', "
-                "updated_at=datetime('now','+5 hours') WHERE id=?",
+                "last_offer_by='employee', "
+                "updated_at=datetime('now','+5 hours') WHERE id=? AND status='pending'",
                 (amount, rid),
             )
         await db.commit()
+        return cur.rowcount > 0
     finally:
         await db.close()
 
@@ -4722,6 +4784,30 @@ async def agree_raise(rid, final_amount, handled_by=None):
             (final_amount, handled_by, rid),
         )
         await db.commit()
+    finally:
+        await db.close()
+
+
+async def accept_raise_offer(rid, user_id):
+    """Xodim HR taklifini qabul qiladi — ATOMIK: faqat so'rov hali ochiq va oxirgi
+    taklif HR niki bo'lsa. Yakuniy summa = offered_amount. Qabul qilinsa summani,
+    aks holda None qaytaradi (HR allaqachon yopgan yoki xodim qarshi taklif bergan)."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE salary_raise_requests SET status='agreed', final_amount=offered_amount, "
+            "updated_at=datetime('now','+5 hours') "
+            "WHERE id=? AND user_id=? AND status='pending' AND last_offer_by='hr' "
+            "AND offered_amount IS NOT NULL",
+            (rid, user_id),
+        )
+        await db.commit()
+        if cur.rowcount <= 0:
+            return None
+        cur = await db.execute(
+            "SELECT final_amount FROM salary_raise_requests WHERE id=?", (rid,))
+        row = await cur.fetchone()
+        return row[0] if row else None
     finally:
         await db.close()
 
@@ -5327,3 +5413,179 @@ async def report_tech_tasks(since, until="9999-12-31"):
            WHERE t.created_at>=? AND t.created_at<?""",
         (since, until),
     )
+
+
+# ================= MINI APP ROL PANELLARI (3-bosqich) =================
+# Panel raqamlari ro'yxatlarni yuklab Python'da sanash o'rniga SQL da
+# (COUNT / SUM / GROUP BY) hisoblanadi — bitta ulanishda, kam so'rov bilan.
+async def _conn_money():
+    """_conn + `pydigits(text)`: «150 000 so'm» -> 150000 (pul matnini SQL da
+    yig'ish uchun — fines.amount matn ko'rinishida saqlanadi)."""
+    db = await _conn()
+    try:
+        await db.create_function("pydigits", 1, _digits_to_int, deterministic=True)
+    except TypeError:
+        await db.create_function("pydigits", 1, _digits_to_int)
+    return db
+
+
+async def pending_fines_before(before):
+    """`before` ('YYYY-MM-DD') dan oldin yozilgan, hali ijro kutilayotgan
+    jarimalar: (soni, summa). 10 kunlik ro'yxatdagi «oldingi davrlardan» qatori."""
+    db = await _conn_money()
+    try:
+        cur = await db.execute(
+            "SELECT COUNT(*) AS cnt, COALESCE(SUM(pydigits(amount)), 0) AS total "
+            "FROM fines WHERE status='pending' AND created_at<?",
+            (before,),
+        )
+        row = await cur.fetchone()
+        return row["cnt"] or 0, row["total"] or 0
+    finally:
+        await db.close()
+
+
+async def hr_dashboard_counts():
+    """HR paneli: kutayotgan ishlar soni — bitta so'rovda."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT
+                 (SELECT COUNT(*) FROM applications WHERE status='new') AS apps_new,
+                 (SELECT COUNT(*) FROM applications
+                   WHERE date(created_at)=date('now','+5 hours')) AS apps_today,
+                 (SELECT COUNT(*) FROM staff_regs WHERE status='new') AS staff_regs,
+                 (SELECT COUNT(*) FROM work_hour_requests WHERE status='pending') AS work_hours,
+                 (SELECT COUNT(*) FROM branch_transfer_requests
+                   WHERE status='pending') AS transfers,
+                 (SELECT COUNT(*) FROM salary_raise_requests WHERE status='pending') AS raises,
+                 (SELECT COUNT(*) FROM dayoff_requests WHERE status='new') AS dayoff,
+                 (SELECT COUNT(*) FROM probations WHERE status='awaiting') AS prob_awaiting,
+                 (SELECT COUNT(*) FROM probations
+                   WHERE status IN ('active','finished')) AS prob_active,
+                 (SELECT COUNT(*) FROM manager_requests WHERE status='new') AS manager_requests,
+                 (SELECT COUNT(*) FROM employee_profiles) AS employees"""
+        )
+        return dict(await cur.fetchone())
+    finally:
+        await db.close()
+
+
+async def panel_overview():
+    """Direktor / admin statistikasi: arizalar (bitta jadval skanida), rollar
+    bo'yicha foydalanuvchilar (GROUP BY) va boshqa sanoqlar — bitta ulanishda."""
+    today = "date('now','+5 hours')"
+    week = "date('now','+5 hours','-6 days')"
+    week_prev = "date('now','+5 hours','-13 days')"
+    month = "date('now','+5 hours','-29 days')"
+    month_prev = "date('now','+5 hours','-59 days')"
+    d = "date(created_at)"
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"""SELECT COUNT(*) AS total,
+                  SUM(status='new') AS new, SUM(status='interview') AS interview,
+                  SUM(status='accepted') AS accepted, SUM(status='rejected') AS rejected,
+                  SUM(status='waiting') AS waiting,
+                  SUM({d}={today}) AS today,
+                  SUM({d}>={week}) AS week,
+                  SUM({d}>={month}) AS month,
+                  SUM({d}>={week_prev} AND {d}<{week}) AS week_prev,
+                  SUM({d}>={month_prev} AND {d}<{month}) AS month_prev,
+                  SUM(status='accepted' AND {d}>={week}) AS week_acc,
+                  SUM(status='accepted' AND {d}>={week_prev} AND {d}<{week}) AS week_prev_acc,
+                  SUM(status='accepted' AND {d}>={month}) AS month_acc,
+                  SUM(status='accepted' AND {d}>={month_prev} AND {d}<{month})
+                      AS month_prev_acc
+                FROM applications"""
+        )
+        apps = {k: (v or 0) for k, v in dict(await cur.fetchone()).items()}
+        cur = await db.execute("SELECT role, COUNT(*) AS cnt FROM users GROUP BY role")
+        roles = {r["role"]: r["cnt"] for r in await cur.fetchall()}
+        cur = await db.execute(
+            """SELECT
+                 (SELECT COUNT(*) FROM vacancies) AS vacancies,
+                 (SELECT COUNT(*) FROM vacancies WHERE is_active=1) AS vacancies_active,
+                 (SELECT COUNT(*) FROM branches) AS branches,
+                 (SELECT COUNT(*) FROM employee_profiles) AS employees,
+                 (SELECT COUNT(*) FROM employee_profiles WHERE uniform_status='yes') AS uniform_yes,
+                 (SELECT COUNT(*) FROM employee_profiles WHERE uniform_status='no') AS uniform_no,
+                 (SELECT COUNT(*) FROM manager_requests WHERE status='new') AS mreq_new,
+                 (SELECT COUNT(*) FROM manager_requests WHERE status='accepted') AS mreq_accepted,
+                 (SELECT COUNT(*) FROM manager_requests WHERE status='closed') AS mreq_closed"""
+        )
+        other = {k: (v or 0) for k, v in dict(await cur.fetchone()).items()}
+        other["uniform_unknown"] = max(
+            0, other["employees"] - other["uniform_yes"] - other["uniform_no"])
+        return {"apps": apps, "roles": roles, "users": sum(roles.values()), **other}
+    finally:
+        await db.close()
+
+
+async def reject_application_if(aid, handled_by, comment, allowed=("new", "interview",
+                                                                  "waiting")):
+    """Arizani ATOMIK rad etadi: faqat holati `allowed` ichida bo'lsa (bot va
+    Mini App bir vaqtda bossa ham nomzodga ikki marta rad javobi bormaydi).
+    True — shu chaqiruv rad etdi."""
+    marks = ",".join("?" for _ in allowed)
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"UPDATE applications SET status='rejected', handled_by=?, "
+            f"handled_at=datetime('now','+5 hours'), hr_comment=? "
+            f"WHERE id=? AND status IN ({marks})",
+            (handled_by, comment, aid, *allowed),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def branches_overview():
+    """Filiallar + xodimlar soni (GROUP BY) + dam olish hisobotiga kirishi."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT b.id, b.name, b.address, b.dayoff_report_exclude,
+                      (b.latitude IS NOT NULL) AS has_location,
+                      COUNT(ep.id) AS employees
+               FROM branches b
+               LEFT JOIN employee_profiles ep ON ep.branch_id=b.id
+               GROUP BY b.id ORDER BY b.name"""
+        )
+        return [dict(r) for r in await cur.fetchall()]
+    finally:
+        await db.close()
+
+
+async def profile_update_targets():
+    """«🔄 Ma'lumotlarni yangilash» qamrovlari bo'yicha nechta xodimga boradi
+    (request_profile_update_all qoidasi bilan bir xil: admin/IT kirmaydi)."""
+    exempt = ",".join("?" for _ in UPDATE_EXEMPT_ROLES)
+    stub = ",".join("?" for _ in PROFILE_STUB_ROLES)
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"""SELECT
+                  (SELECT COUNT(*) FROM employee_profiles ep JOIN users u ON u.id=ep.user_id
+                    WHERE u.role NOT IN ({exempt})) +
+                  (SELECT COUNT(*) FROM users u WHERE u.role IN ({stub})
+                    AND NOT EXISTS (SELECT 1 FROM employee_profiles ep
+                                    WHERE ep.user_id=u.id)) AS all_cnt,
+                  (SELECT COUNT(*) FROM users WHERE role=?) AS hr_cnt""",
+            (*UPDATE_EXEMPT_ROLES, *PROFILE_STUB_ROLES, ROLE_HR),
+        )
+        row = dict(await cur.fetchone())
+        cur = await db.execute(
+            f"""SELECT ep.branch_id, COUNT(*) AS cnt FROM employee_profiles ep
+                JOIN users u ON u.id=ep.user_id
+                WHERE u.role NOT IN ({exempt}) AND ep.branch_id IS NOT NULL
+                GROUP BY ep.branch_id""",
+            UPDATE_EXEMPT_ROLES,
+        )
+        by_branch = {r["branch_id"]: r["cnt"] for r in await cur.fetchall()}
+        return {"all": row["all_cnt"] or 0, "hr": row["hr_cnt"] or 0,
+                "branches": by_branch}
+    finally:
+        await db.close()

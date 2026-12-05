@@ -29,7 +29,7 @@ from utils import (
     interview_confirm_label, interview_attendance_label,
     effective_reject_template, broadcast_trust, broadcast_request,
     staff_reg_text, tech_task_text, post_open_tech_task_to_channel,
-    handled_by_text, handled_alert_text, employee_state, probation_bucket,
+    handled_by_text, handled_alert_text, employee_state, esc,
     probation_state_label, PROBATION_SOON_DAYS, today_tk, days_between_iso,
 )
 from services import export
@@ -1163,21 +1163,9 @@ PROBATION_SECTIONS = [
 
 
 async def _probation_buckets():
-    rows = await q.list_probations(statuses=("awaiting", "active", "finished"),
-                                   limit=1000)
-    buckets = {key: [] for key, *_ in PROBATION_SECTIONS}
-    for p in rows:
-        bucket = probation_bucket(p)
-        if bucket not in buckets:
-            continue
-        # Faol/tugagan, lekin xodim ro'yxatda yo'q — bo'shatilgan (eski yozuv)
-        if bucket != "awaiting" and not p.get("has_profile"):
-            continue
-        buckets[bucket].append(p)
-    buckets["awaiting"].sort(key=lambda p: (p.get("start_date") or "", p["id"]))
-    # Eng oxirgi tugaganlari birinchi — yangi «tugadi» xabari kelgan xodim tepada
-    buckets["ended"].sort(key=lambda p: (p.get("end_date") or "", p["id"]), reverse=True)
-    return buckets
+    """Toifalar — Mini App bilan umumiy (services/hr_panel.probation_buckets)."""
+    from services.hr_panel import probation_buckets
+    return await probation_buckets()
 
 
 @router.message(F.text == "🧪 Sinov muddati")
@@ -1316,45 +1304,26 @@ async def probation_pass_confirm(call: CallbackQuery, bot: Bot):
         return
     pid = int(call.data.split(":")[1])
     me = await actor(call.from_user.id)
-    if not await q.probation_make_permanent(pid, me["id"]):
-        p = await q.get_probation(pid)
+    from services import hr_panel
+    from services.manager import ActionError
+    try:
+        p = await hr_panel.make_permanent(bot, me, call.from_user.id, pid)
+    except ActionError as e:
         try:
             await call.message.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
-        who = (p or {}).get("decided_by_name")
-        st = probation_state_label(p) if p else "topilmadi"
-        await call.answer(
-            (f"Allaqachon ko'rib chiqilgan: {st}" + (f" — {who}" if who else ""))[:200],
-            show_alert=True,
-        )
+        await call.answer(e.message, show_alert=True)
         return
-    p = await q.get_probation(pid)
-    await q.add_log(call.from_user.id, me["full_name"], "sinov_doimiy",
-                    f"muddat #{pid} · {p.get('full_name')}")
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
     await call.message.answer(
-        f"✅ <b>{p.get('full_name')}</b> endi <b>doimiy xodim</b>.\n"
-        f"🏢 Filial: {p.get('branch_name') or '-'}"
+        f"✅ <b>{esc(p.get('full_name') or '-')}</b> endi <b>doimiy xodim</b>.\n"
+        f"🏢 Filial: {esc(p.get('branch_name') or '-')}"
     )
     await call.answer("Doimiy xodim ✅")
-    if p.get("employee_tg"):
-        await safe_send(
-            bot, p["employee_tg"],
-            "🎉 <b>Tabriklaymiz!</b>\n\n"
-            f"Siz {'o`rganish' if p.get('kind') == 'learner' else 'sinov'} muddatini "
-            "muvaffaqiyatli o'tdingiz va <b>doimiy xodim</b> sifatida qabul "
-            "qilindingiz. Omad! 🌿",
-        )
-    for tid in await q.branch_manager_tg_ids(p.get("branch_id")):
-        await safe_send(
-            bot, tid,
-            f"✅ <b>{p.get('full_name')}</b> sinov muddatini o'tdi va doimiy xodim "
-            f"qilindi (HR: {me['full_name']}).",
-        )
 
 
 @router.callback_query(F.data.startswith("probext:"))
@@ -1517,13 +1486,21 @@ async def _do_reject(bot: Bot, target, me, aid, notice, comment=None):
     izoh sifatida saqlanadi (qaysi tayyor javob tanlangani + to'liq matn).
 
     target — HR ga javob qaytariladigan Message obyekti."""
-    await q.set_application_status(aid, ST_REJECTED, handled_by=me["id"])
     # Kartochkada «nima sababdan rad etilgani» ko'rinsin — to'liq javobni saqlaymiz
     if comment:
         saved = f"{comment}\n— — — — —\n{notice}"
     else:
         saved = notice
-    await q.set_application_comment(aid, saved)
+    # ATOMIK: allaqachon rad etilgan arizaga (bot va Mini App bir vaqtda) nomzodga
+    # ikkinchi rad javobi bormaydi
+    if not await q.reject_application_if(
+            aid, me["id"], saved, allowed=(ST_NEW, ST_INTERVIEW, ST_WAITING, ST_ACCEPTED)):
+        a = await q.get_application(aid)
+        await target.answer(
+            "ℹ️ Bu ariza allaqachon ko'rib chiqilgan: "
+            f"{application_status_label(a) if a else 'topilmadi'}."
+        )
+        return
     a = await q.get_application(aid)
     if not a:
         await target.answer("Ariza topilmadi.")

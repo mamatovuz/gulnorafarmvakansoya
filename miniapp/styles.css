@@ -194,3 +194,33 @@ textarea.field { min-height: 96px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- rol panellari (panels.js: HR, Moliya, Direktor, Admin, IT, Texnik) ---------- */
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kpi { background: var(--section); border-radius: var(--radius); padding: 12px 14px;
+       border: 0; text-align: left; color: inherit; }
+button.kpi { cursor: pointer; }
+button.kpi:active { transform: scale(.99); }
+.kpi b { display: block; font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+.kpi span { color: var(--hint); font-size: 13px; }
+.kpi.warn b { color: var(--warn); }
+.kpi.off b { color: var(--off); }
+.inline-form { display: grid; gap: 8px; margin-top: 10px; }
+.inline-form[hidden] { display: none; }
+.search { display: flex; gap: 8px; margin-bottom: 10px; }
+.search .field { flex: 1; min-width: 0; }
+.search .btn { width: auto; flex: none; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 14px;
+      background: var(--section); border-radius: var(--radius); padding: 14px; }
+.kv .k { color: var(--hint); }
+.kv .v { overflow-wrap: anywhere; }
+.stars { display: flex; gap: 6px; }
+.stars .opt { flex: 1; text-align: center; padding: 10px 0; }
+.tabs.sub { margin-top: -4px; }
+.tab.sm { min-height: 32px; font-size: 14px; padding: 0 12px; }
+.req .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.row .num { flex: none; font-weight: 600; }
+button.mark { border: 0; cursor: pointer; font-size: 26px; }
+.card-actions.wrap { flex-wrap: wrap; }
+.card-actions.wrap .btn { flex: 1 1 0; min-width: 140px; padding: 0 10px; }

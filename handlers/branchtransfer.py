@@ -18,7 +18,11 @@ from database import queries as q
 from database.db import ROLE_HR, ROLE_ADMIN, ROLE_CANDIDATE
 from states import BranchTransferForm
 import keyboards as kb
-from utils import safe_send, broadcast_request, close_request_notices, handled_alert_text
+from services import hr_panel
+from services.manager import ActionError
+from utils import (
+    safe_send, broadcast_request, close_request_notices, handled_alert_text, esc,
+)
 
 router = Router()
 
@@ -268,58 +272,30 @@ async def hr_transfer_approve(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     rid = int(call.data.split(":")[1])
-    req = await q.get_branch_transfer_request(rid)
-    if not req or req.get("status") != "pending":
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("branch_transfer_requests", rid)),
-            show_alert=True,
-        )
-        return
     me = await q.get_user(call.from_user.id)
-    # ATOMIK — bir so'rov faqat bir marta tasdiqlanadi
-    if not await q.claim_request("branch_transfer_requests", rid, "approved",
-                                 me["id"] if me else None, "pending"):
+    # ATOMIK — bir so'rov faqat bir marta tasdiqlanadi (Mini App bilan umumiy servis):
+    # filial almashadi, kadrlar harakati yoziladi, xodim va rahbarlarga xabar boradi
+    try:
+        res = await hr_panel.decide_transfer(bot, me, call.from_user.id, rid, True,
+                                             keep_chat_id=call.from_user.id)
+    except ActionError as e:
         try:
             await call.message.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("branch_transfer_requests", rid)),
-            show_alert=True,
-        )
+        await call.answer(e.message, show_alert=True)
         return
-    await close_request_notices(bot, NOTICE_KIND, rid, keep_chat_id=call.from_user.id)
-    await q.set_employee_branch(req["user_id"], req["to_branch_id"])
-    await q.close_branch_transfer_request(rid, "approved",
-                                          handled_by=me["id"] if me else None)
-    # Kadrlar harakati (IT hisoboti): filial o'zgardi
-    await q.add_hr_event(
-        "transferred", user_id=req["user_id"], full_name=req.get("full_name"),
-        old_value=req.get("from_branch_name"), new_value=req.get("to_branch_name"),
-        branch_id=req.get("to_branch_id"), details=f"filial so'rovi #{rid}",
-        created_by=me["id"] if me else None,
-    )
-    await q.add_log(
-        call.from_user.id, me["full_name"] if me else "?",
-        "filial_tasdiq", f"#{rid}: {req.get('to_branch_name')}",
-    )
+    req = res["req"]
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
     await call.message.answer(
         f"✅ Filial o'zgartirish so'rovi #{rid} tasdiqlandi.\n"
-        f"👤 {req.get('full_name')} — yangi filiali: <b>{req.get('to_branch_name')}</b>"
+        f"👤 {esc(req.get('full_name') or '-')} — yangi filiali: "
+        f"<b>{esc(req.get('to_branch_name') or '-')}</b>"
     )
     await call.answer("Tasdiqlandi ✅")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "✅ <b>Filialingiz o'zgartirildi!</b>\n\n"
-            f"🏢 Yangi filialingiz: <b>{req.get('to_branch_name')}</b>",
-        )
-    # Ikkala filial rahbariga ham xabar beramiz
-    await _notify_branch_managers(bot, req)
 
 
 async def _notify_branch_managers(bot: Bot, req):
@@ -328,11 +304,11 @@ async def _notify_branch_managers(bot: Bot, req):
     Eski filial rahbari: «bu xodim sizning filialingizdan ketmoqda».
     Yangi filial rahbari: «bu xodim sizning filialingizga o'tmoqda».
     Bir odam ikkala filialning ham rahbari bo'lsa — bitta xabar oladi."""
-    name = req.get("full_name") or "-"
-    position = req.get("position") or "-"
-    phone = req.get("phone") or "-"
-    from_name = req.get("from_branch_name") or "belgilanmagan"
-    to_name = req.get("to_branch_name") or "-"
+    name = esc(req.get("full_name") or "-")
+    position = esc(req.get("position") or "-")
+    phone = esc(req.get("phone") or "-")
+    from_name = esc(req.get("from_branch_name") or "belgilanmagan")
+    to_name = esc(req.get("to_branch_name") or "-")
 
     from_ids = set(await q.branch_manager_tg_ids(req.get("from_branch_id")))
     to_ids = set(await q.branch_manager_tg_ids(req.get("to_branch_id")))
@@ -376,45 +352,23 @@ async def hr_transfer_reject(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     rid = int(call.data.split(":")[1])
-    req = await q.get_branch_transfer_request(rid)
-    if not req or req.get("status") != "pending":
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("branch_transfer_requests", rid)),
-            show_alert=True,
-        )
-        return
     me = await q.get_user(call.from_user.id)
-    if not await q.claim_request("branch_transfer_requests", rid, "rejected",
-                                 me["id"] if me else None, "pending"):
+    try:
+        await hr_panel.decide_transfer(bot, me, call.from_user.id, rid, False,
+                                       keep_chat_id=call.from_user.id)
+    except ActionError as e:
         try:
             await call.message.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("branch_transfer_requests", rid)),
-            show_alert=True,
-        )
+        await call.answer(e.message, show_alert=True)
         return
-    await close_request_notices(bot, NOTICE_KIND, rid, keep_chat_id=call.from_user.id)
-    await q.close_branch_transfer_request(rid, "rejected",
-                                          handled_by=me["id"] if me else None)
-    await q.add_log(
-        call.from_user.id, me["full_name"] if me else "?",
-        "filial_bekor", f"#{rid}",
-    )
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
     await call.message.answer(f"❌ Filial o'zgartirish so'rovi #{rid} bekor qilindi.")
     await call.answer("Bekor qilindi")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "😔 <b>Filialni o'zgartirish so'rovingiz bekor qilindi.</b>\n\n"
-            f"🏢 So'ragan filialingiz: {req.get('to_branch_name')}\n"
-            "Savollaringiz bo'lsa HR bo'limiga murojaat qiling.",
-        )
 
 
 # ---------------- HR ⇄ XODIM YOZISHMASI ----------------

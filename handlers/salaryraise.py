@@ -14,7 +14,11 @@ from database import queries as q
 from database.db import ROLE_HR, ROLE_ADMIN, ROLE_CANDIDATE
 from states import SalaryRaiseForm
 import keyboards as kb
-from utils import safe_send, broadcast_request, close_request_notices, handled_alert_text
+from services import hr_panel
+from services.manager import ActionError
+from utils import (
+    safe_send, broadcast_request, close_request_notices, handled_alert_text, esc,
+)
 
 router = Router()
 
@@ -132,7 +136,7 @@ async def raise_amount_entered(message: Message, state: FSMContext):
     await state.update_data(raise_amount=amount)
     await state.set_state(None)  # summa FSM ma'lumotida saqlanadi, tugmalar kutilmoqda
     await message.answer(
-        f"📝 Siz kiritgan yangi maosh: <b>{amount}</b>\n\n"
+        f"📝 Siz kiritgan yangi maosh: <b>{esc(amount)}</b>\n\n"
         "Tasdiqlaysizmi?",
         reply_markup=kb.raise_amount_confirm_kb(),
     )
@@ -184,11 +188,11 @@ async def raise_amt_ok(call: CallbackQuery, state: FSMContext, bot: Bot):
     if rid:
         # Mavjud so'rovga xodimning yangi (qarshi) taklifi
         req = await q.get_raise_request(rid)
-        if not req or req.get("status") != "pending":
+        if (not req or req.get("status") != "pending"
+                or not await q.set_raise_offer(rid, amount, "employee")):   # atomik
             await call.message.answer("Bu so'rov allaqachon yopilgan.")
             await call.answer()
             return
-        await q.set_raise_offer(rid, amount, "employee")
     else:
         # Yangi so'rov
         pending = await q.get_pending_raise_for_user(profile["user_id"])
@@ -213,7 +217,7 @@ async def raise_amt_ok(call: CallbackQuery, state: FSMContext, bot: Bot):
     )
     await call.message.answer(
         "📤 <b>So'rovingiz HR bo'limiga yuborildi!</b>\n\n"
-        f"📈 So'ralgan maosh: <b>{amount}</b>\n"
+        f"📈 So'ralgan maosh: <b>{esc(amount)}</b>\n"
         "HR javobini kuting."
     )
     await _main_menu(call.message, call.from_user.id)
@@ -251,8 +255,13 @@ async def hr_raise_view(call: CallbackQuery):
     if not req:
         await call.answer("So'rov topilmadi.", show_alert=True)
         return
-    markup = kb.hr_raise_actions_kb(rid) if req.get("status") == "pending" else None
-    await call.message.answer(_hr_request_text(req), reply_markup=markup)
+    waiting = hr_panel.raise_waiting_employee(req)
+    markup = (kb.hr_raise_actions_kb(rid, waiting_employee=waiting)
+              if req.get("status") == "pending" else None)
+    text = _hr_request_text(req)
+    if waiting:
+        text += f"\n\n⏳ <i>{esc(hr_panel.RAISE_WAITING_TEXT)}</i>"
+    await call.message.answer(text, reply_markup=markup)
     await call.answer()
 
 
@@ -263,50 +272,28 @@ async def hr_raise_approve(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     rid = int(call.data.split(":")[1])
-    req = await q.get_raise_request(rid)
-    if not req or req.get("status") != "pending":
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("salary_raise_requests", rid)),
-            show_alert=True,
-        )
-        return
     me = await q.get_user(call.from_user.id)
-    # ATOMIK — bir marta tasdiqlanadi
-    if not await q.claim_request("salary_raise_requests", rid, "agreed",
-                                 me["id"] if me else None, "pending"):
+    # ATOMIK — bir marta tasdiqlanadi (Mini App bilan umumiy servis)
+    try:
+        res = await hr_panel.decide_raise(bot, me, call.from_user.id, rid, "approve",
+                                          keep_chat_id=call.from_user.id)
+    except ActionError as e:
         try:
             await call.message.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("salary_raise_requests", rid)),
-            show_alert=True,
-        )
+        await call.answer(e.message, show_alert=True)
         return
-    await close_request_notices(bot, "raise", rid, keep_chat_id=call.from_user.id)
-    final = req.get("requested_amount")
-    await q.agree_raise(rid, final, handled_by=me["id"] if me else None)
-    await q.update_monthly_salary(req["user_id"], final)
-    await q.add_log(
-        call.from_user.id, me["full_name"] if me else "?",
-        "maosh_tasdiq", f"#{rid}: {final}",
-    )
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
     await call.message.answer(
         f"✅ Maosh so'rovi #{rid} tasdiqlandi.\n"
-        f"👤 {req.get('full_name')} — yangi maosh: <b>{final}</b>"
+        f"👤 {esc(res['req'].get('full_name') or '-')} — yangi maosh: "
+        f"<b>{esc(res.get('final') or '-')}</b>"
     )
     await call.answer("Tasdiqlandi ✅")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "🎉 <b>Tabriklaymiz!</b>\n\n"
-            "Maosh oshirish so'rovingiz HR bo'limi tomonidan tasdiqlandi.\n"
-            f"💰 Yangi maoshingiz: <b>{final}</b>",
-        )
 
 
 # HR o'z summasini taklif qiladi (qarshi taklif)
@@ -322,6 +309,9 @@ async def hr_raise_offer_start(call: CallbackQuery, state: FSMContext):
             handled_alert_text(await q.request_handler_info("salary_raise_requests", rid)),
             show_alert=True,
         )
+        return
+    if hr_panel.raise_waiting_employee(req):
+        await call.answer(hr_panel.RAISE_WAITING_TEXT, show_alert=True)
         return
     await state.set_state(SalaryRaiseForm.hr_amount)
     await state.update_data(raise_rid=rid)
@@ -350,7 +340,7 @@ async def hr_raise_offer_entered(message: Message, state: FSMContext):
     await state.update_data(raise_hr_amount=amount)
     await state.set_state(None)
     await message.answer(
-        f"📝 Siz taklif qilmoqchi bo'lgan maosh: <b>{amount}</b>\n\nTasdiqlaysizmi?",
+        f"📝 Siz taklif qilmoqchi bo'lgan maosh: <b>{esc(amount)}</b>\n\nTasdiqlaysizmi?",
         reply_markup=kb.hr_raise_offer_confirm_kb(rid),
     )
 
@@ -388,7 +378,14 @@ async def hr_raise_offer_send(call: CallbackQuery, state: FSMContext, bot: Bot):
         await state.clear()
         await call.answer("Bu so'rov allaqachon yopilgan.", show_alert=True)
         return
-    await q.set_raise_offer(rid, amount, "hr")
+    if hr_panel.raise_waiting_employee(req):
+        await state.clear()
+        await call.answer(hr_panel.RAISE_WAITING_TEXT, show_alert=True)
+        return
+    if not await q.set_raise_offer(rid, amount, "hr"):   # atomik
+        await state.clear()
+        await call.answer("Bu so'rov allaqachon yopilgan.", show_alert=True)
+        return
     # So'rovni bitta HR o'z qo'liga oldi — qolganlaridagi xabar keraksiz
     await close_request_notices(bot, "raise", rid, keep_chat_id=call.from_user.id)
     me = await q.get_user(call.from_user.id)
@@ -401,7 +398,7 @@ async def hr_raise_offer_send(call: CallbackQuery, state: FSMContext, bot: Bot):
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await call.message.answer(f"📤 Taklif xodimga yuborildi: <b>{amount}</b>")
+    await call.message.answer(f"📤 Taklif xodimga yuborildi: <b>{esc(amount)}</b>")
     await call.answer("Yuborildi ✅")
     if req.get("user_tg"):
         await safe_send(
@@ -409,7 +406,7 @@ async def hr_raise_offer_send(call: CallbackQuery, state: FSMContext, bot: Bot):
             "💬 <b>Maosh bo'yicha taklif</b>\n\n"
             "Maosh oshirish so'rovingizdagi summa biroz to'g'ri kelmadi. "
             f"Biz sizga quyidagi maoshni taklif qila olamiz:\n\n"
-            f"💰 <b>{amount}</b>\n\n"
+            f"💰 <b>{esc(amount)}</b>\n\n"
             "Rozimisiz yoki o'z summangizni taklif qilasizmi?",
             reply_markup=kb.emp_raise_counter_kb(rid),
         )
@@ -448,30 +445,14 @@ async def hr_raise_reject_reason(message: Message, state: FSMContext, bot: Bot):
     data = await state.get_data()
     rid = data.get("raise_rid")
     await state.clear()
-    req = await q.get_raise_request(rid)
-    if not req or req.get("status") != "pending":
-        await message.answer("Bu so'rov allaqachon yopilgan.")
-        return
     me = await q.get_user(message.from_user.id)
-    if not await q.claim_request("salary_raise_requests", rid, "rejected",
-                                 me["id"] if me else None, "pending"):
-        await message.answer(
-            "⚠️ " + handled_alert_text(await q.request_handler_info("salary_raise_requests", rid))
-        )
+    try:
+        await hr_panel.decide_raise(bot, me, message.from_user.id, rid, "reject",
+                                    value=reason, keep_chat_id=message.from_user.id)
+    except ActionError as e:
+        await message.answer("⚠️ " + e.message)
         return
-    await close_request_notices(bot, "raise", rid, keep_chat_id=message.from_user.id)
-    await q.reject_raise(rid, reason, handled_by=me["id"] if me else None)
-    await q.add_log(
-        message.from_user.id, me["full_name"] if me else "?",
-        "maosh_rad", f"#{rid}",
-    )
     await message.answer(f"❌ Maosh so'rovi #{rid} rad etildi.")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "😔 <b>Maosh o'zgartirish so'rovi rad etildi</b>\n\n"
-            f"Sababi: {reason}",
-        )
 
 
 # ================= XODIM: HR TAKLIFIGA JAVOB =================
@@ -486,8 +467,15 @@ async def emp_raise_accept(call: CallbackQuery, bot: Bot):
     if req.get("status") != "pending":
         await call.answer("Bu so'rov allaqachon yopilgan.", show_alert=True)
         return
-    final = req.get("offered_amount")
-    await q.agree_raise(rid, final)
+    # ATOMIK: HR shu orada rad etgan / tasdiqlagan bo'lsa — ikki marta yozilmaydi
+    final = await q.accept_raise_offer(rid, user["id"])
+    if final is None:
+        try:
+            await call.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await call.answer("Bu taklif endi amalda emas.", show_alert=True)
+        return
     await q.update_monthly_salary(user["id"], final)
     await q.add_log(call.from_user.id, user["full_name"], "maosh_qabul", f"#{rid}: {final}")
     try:
@@ -495,15 +483,15 @@ async def emp_raise_accept(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     await call.message.answer(
-        f"🎉 Tabriklaymiz! Yangi maoshingiz tasdiqlandi: <b>{final}</b>"
+        f"🎉 Tabriklaymiz! Yangi maoshingiz tasdiqlandi: <b>{esc(final)}</b>"
     )
     await _main_menu(call.message, call.from_user.id)
     await call.answer("Tasdiqlandi ✅")
     await _notify_hr(
         bot,
         f"✅ <b>Maosh kelishildi</b>\n\n"
-        f"👤 {req.get('full_name')} (#{rid}) siz taklif qilgan maoshni qabul qildi: "
-        f"<b>{final}</b>.",
+        f"👤 {esc(req.get('full_name') or '-')} (#{rid}) siz taklif qilgan maoshni "
+        f"qabul qildi: <b>{esc(final)}</b>.",
     )
 
 

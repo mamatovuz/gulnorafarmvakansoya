@@ -931,8 +931,20 @@ async def _after_staff_approve(bot: Bot, chat: Message, me, rid, res, again=Fals
     head = "🔄 Boshidan tasdiqlandi" if again else "✅ Tasdiqlandi"
     await chat.answer(
         f"{head}: xodim so'rovi #{rid}\n"
-        f"👤 {reg.get('full_name')} — {ROLE_LABELS.get(role, role)}\n{state}"
+        f"👤 {esc(reg.get('full_name') or '-')} — {ROLE_LABELS.get(role, role)}\n{state}"
     )
+    posted = await notify_staff_approved(bot, me, rid, res, again=again)
+    if posted is False:
+        await chat.answer(
+            "⚠️ Xodim ma'lumotlari kanalga joylanmadi. Bot kanalda administrator "
+            "ekanini va kanal ID to'g'ri ulanganini tekshiring (⚙️ Sozlamalar)."
+        )
+
+
+async def notify_staff_approved(bot: Bot, me, rid, res, again=False):
+    """Xodimga panel ochilgani haqida xabar + maxfiy kanalga post (bot va Mini
+    App uchun umumiy). Kanal natijasi: True / False (joylanmadi) / None (kerak emas)."""
+    reg, role = res["reg"], res["role"]
     if again and not res["created"]:
         employee_text = (
             "ℹ️ <b>Ma'lumotlaringiz HR tomonidan qayta tasdiqlandi.</b>\n"
@@ -951,23 +963,18 @@ async def _after_staff_approve(bot: Bot, chat: Message, me, rid, res, again=Fals
     # bo'lsa). Boshidan tasdiqlashda faqat avval rad etilgan bo'lsa joylanadi —
     # aks holda kanalda shu xodim ikki marta chiqib qolardi.
     if again and res["prev_status"] != "rejected":
-        return
+        return None
     full = await q.get_staff_reg(rid)
-    posted = await post_staff_reg_to_channel(
+    return await post_staff_reg_to_channel(
         bot,
         await q.get_setting("secret_channel"),
         full,
         header=(
             "🏢 <b>YANGI XODIM — TASDIQLANDI</b>\n"
             f"🎯 Rol: {ROLE_LABELS.get(role, role)}\n"
-            f"👔 Tasdiqladi: {me['full_name']}"
+            f"👔 Tasdiqladi: {esc(me.get('full_name') or '-')}"
         ),
     )
-    if posted is False:
-        await chat.answer(
-            "⚠️ Xodim ma'lumotlari kanalga joylanmadi. Bot kanalda administrator "
-            "ekanini va kanal ID to'g'ri ulanganini tekshiring (⚙️ Sozlamalar)."
-        )
 
 
 @router.callback_query(F.data.startswith("sracc:"))
@@ -1153,26 +1160,16 @@ async def sr_reject_reason(message: Message, state: FSMContext, bot: Bot):
     data = await state.get_data()
     rid = data.get("sreg_rid")
     await state.clear()
-    reg = await q.get_staff_reg(rid)
-    if not reg:
-        await message.answer("So'rov topilmadi.")
-        return
     me = await q.get_user(message.from_user.id)
-    # ATOMIK — bir marta rad etiladi
-    if not await q.claim_request("staff_regs", rid, "rejected", me["id"], "new"):
-        info = await q.request_handler_info("staff_regs", rid)
-        await message.answer("⚠️ " + handled_alert_text(info))
+    # ATOMIK — bir marta rad etiladi (Mini App bilan umumiy servis)
+    from services import hr_panel
+    from services.manager import ActionError
+    try:
+        await hr_panel.reject_staff_reg(bot, me, message.from_user.id, rid, reason,
+                                        keep_chat_id=message.from_user.id)
+    except ActionError as e:
+        await message.answer("⚠️ " + e.message)
         return
-    # Bitta HR rad etdi — qolgan HR/adminlardagi so'rov xabari o'chiriladi
-    await close_request_notices(bot, "staff_reg", rid, keep_chat_id=message.from_user.id)
-    await q.set_staff_reg_status(rid, "rejected", handled_by=me["id"], reject_reason=reason)
-    await q.add_log(message.from_user.id, me["full_name"], "hodim_rad", f"#{rid}: {reason}")
     await message.answer(
-        f"❌ Xodim so'rovi #{rid} rad etildi.\n✍️ Sabab: {reason}"
-    )
-    await safe_send(
-        bot, reg["user_tg"],
-        f"😔 <b>Sizning #{rid} raqamli arizangiz rad etildi.</b>\n\n"
-        f"✍️ Sabab: {reason}\n\n"
-        "Savollar bo'lsa HR bo'limi bilan bog'laning.",
+        f"❌ Xodim so'rovi #{rid} rad etildi.\n✍️ Sabab: {esc(reason)}"
     )

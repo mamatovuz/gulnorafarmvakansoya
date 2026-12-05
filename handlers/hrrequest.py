@@ -20,7 +20,9 @@ from database.db import ROLE_HR, ROLE_ADMIN, ROLE_CANDIDATE
 from states import WorkHoursForm, HRMessageForm
 import keyboards as kb
 from i18n import variants
-from utils import safe_send, broadcast_request, close_request_notices, handled_alert_text
+from utils import (
+    safe_send, broadcast_request, handled_alert_text, esc,
+)
 from handlers.salaryraise import start_raise_flow
 
 router = Router()
@@ -348,50 +350,30 @@ async def hr_work_hours_approve(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     rid = int(call.data.split(":")[1])
-    req = await q.get_work_hour_request(rid)
-    if not req or req.get("status") != "pending":
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("work_hour_requests", rid)),
-            show_alert=True,
-        )
-        return
     me = await q.get_user(call.from_user.id)
-    # ATOMIK — bir marta tasdiqlanadi
-    if not await q.claim_request("work_hour_requests", rid, "approved",
-                                 me["id"] if me else None, "pending"):
+    # ATOMIK — bir marta tasdiqlanadi (Mini App bilan umumiy servis)
+    from services import hr_panel
+    from services.manager import ActionError
+    try:
+        res = await hr_panel.decide_work_hours(bot, me, call.from_user.id, rid, True,
+                                               keep_chat_id=call.from_user.id)
+    except ActionError as e:
         try:
             await call.message.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("work_hour_requests", rid)),
-            show_alert=True,
-        )
+        await call.answer(e.message, show_alert=True)
         return
-    await close_request_notices(bot, "work_hours", rid, keep_chat_id=call.from_user.id)
-    new_hours = merge_shift_prefix(req.get("current_hours"), req.get("requested_hours"))
-    await q.update_work_hours(req["user_id"], new_hours)
-    await q.close_work_hour_request(rid, "approved", handled_by=me["id"] if me else None)
-    await q.add_log(
-        call.from_user.id, me["full_name"] if me else "?",
-        "ish_vaqti_tasdiq", f"#{rid}: {new_hours}",
-    )
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
     await call.message.answer(
         f"✅ Ish vaqti so'rovi #{rid} tasdiqlandi.\n"
-        f"👤 {req.get('full_name')} — yangi ish vaqti: <b>{new_hours}</b>"
+        f"👤 {esc(res['req'].get('full_name') or '-')} — yangi ish vaqti: "
+        f"<b>{esc(res['hours'])}</b>"
     )
     await call.answer("Tasdiqlandi ✅")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "✅ <b>Ish vaqtingiz o'zgartirildi!</b>\n\n"
-            f"🕒 Yangi ish vaqtingiz: <b>{new_hours}</b>\n\n"
-            "Ish vaqti eslatmalari shu vaqtga moslashtiriladi.",
-        )
 
 
 @router.callback_query(F.data.startswith("hrwh_rej:"))
@@ -429,29 +411,13 @@ async def hr_work_hours_reject_reason(message: Message, state: FSMContext, bot: 
     data = await state.get_data()
     rid = data.get("wh_rid")
     await state.clear()
-    req = await q.get_work_hour_request(rid)
-    if not req or req.get("status") != "pending":
-        await message.answer("Bu so'rov allaqachon yopilgan.")
-        return
     me = await q.get_user(message.from_user.id)
-    if not await q.claim_request("work_hour_requests", rid, "rejected",
-                                 me["id"] if me else None, "pending"):
-        await message.answer(
-            "⚠️ " + handled_alert_text(await q.request_handler_info("work_hour_requests", rid))
-        )
+    from services import hr_panel
+    from services.manager import ActionError
+    try:
+        await hr_panel.decide_work_hours(bot, me, message.from_user.id, rid, False,
+                                         reason=reason, keep_chat_id=message.from_user.id)
+    except ActionError as e:
+        await message.answer("⚠️ " + e.message)
         return
-    await close_request_notices(bot, "work_hours", rid, keep_chat_id=message.from_user.id)
-    await q.close_work_hour_request(rid, "rejected", reason=reason,
-                                    handled_by=me["id"] if me else None)
-    await q.add_log(
-        message.from_user.id, me["full_name"] if me else "?",
-        "ish_vaqti_rad", f"#{rid}",
-    )
-    await message.answer(f"❌ Ish vaqti so'rovi #{rid} rad etildi.\n✍️ Sabab: {reason}")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "😔 <b>Ish vaqtini o'zgartirish so'rovi rad etildi.</b>\n\n"
-            f"🕒 So'ragan vaqtingiz: {req.get('requested_hours')}\n"
-            f"✍️ Sabab: {reason}",
-        )
+    await message.answer(f"❌ Ish vaqti so'rovi #{rid} rad etildi.\n✍️ Sabab: {esc(reason)}")

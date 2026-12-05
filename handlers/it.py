@@ -41,13 +41,23 @@ def _iso(dt):
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
+async def report_data(start_dt, end_dt=None):
+    """Kadrlar harakati hisobot ma'lumotlari (bot matni va Mini App uchun umumiy).
+    end_dt=None bo'lsa — hozirgacha."""
+    counts = await q.hr_event_counts(_iso(start_dt), _iso(end_dt) if end_dt else None)
+    return {
+        "start": start_dt, "end": end_dt, "counts": counts,
+        "trial": await q.count_active_probations(kind="trial"),
+        "learner": await q.count_active_probations(kind="learner"),
+    }
+
+
 async def build_report_text(start_dt, end_dt=None):
     """Kadrlar harakati hisobot matni. end_dt=None bo'lsa — hozirgacha."""
-    start_iso = _iso(start_dt)
-    end_iso = _iso(end_dt) if end_dt else None
-    counts = await q.hr_event_counts(start_iso, end_iso)
-    active_prob = await q.count_active_probations(kind="trial")
-    active_learner = await q.count_active_probations(kind="learner")
+    data = await report_data(start_dt, end_dt)
+    counts = data["counts"]
+    active_prob = data["trial"]
+    active_learner = data["learner"]
 
     if end_dt:
         period_line = (
@@ -143,7 +153,8 @@ async def it_employees_by_branch(call: CallbackQuery):
         employees = await q.list_employee_profiles(branch_id=bid)
     else:
         branch_name = "Filialsiz"
-        employees = [e for e in await q.list_employee_profiles() if not e.get("branch_id")]
+        # Filialsizlar — SQL da (avval barcha profillar yuklanib Python'da saralanardi)
+        employees = await q.search_employees(no_branch=True, limit=None)
     if not employees:
         await call.message.answer(
             f"🏢 <b>{branch_name}</b> filialida xodim profillari yo'q."

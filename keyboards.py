@@ -1101,11 +1101,13 @@ def raise_amount_confirm_kb():
     return b.as_markup()
 
 
-def hr_raise_actions_kb(rid):
-    """HR ga: xodim so'rovini tasdiqlash / taklif berish / rad etish."""
+def hr_raise_actions_kb(rid, waiting_employee=False):
+    """HR ga: xodim so'rovini tasdiqlash / taklif berish / rad etish.
+    waiting_employee — HR taklif bergan, xodim javobi kutilmoqda: faqat rad etish."""
     b = InlineKeyboardBuilder()
-    b.button(text="✅ Tasdiqlash", callback_data=f"hrraise_ok:{rid}")
-    b.button(text="💬 Taklif berish", callback_data=f"hrraise_offer:{rid}")
+    if not waiting_employee:
+        b.button(text="✅ Tasdiqlash", callback_data=f"hrraise_ok:{rid}")
+        b.button(text="💬 Taklif berish", callback_data=f"hrraise_offer:{rid}")
     b.button(text="❌ Rad etish", callback_data=f"hrraise_rej:{rid}")
     b.adjust(2, 1)
     return b.as_markup()
