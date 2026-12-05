@@ -13,11 +13,12 @@ import keyboards as kb
 from i18n import t, tf, canon, norm_lang
 from utils import (
     vacancy_text, application_summary, safe_send,
-    send_application_resume, best_vacancy_matches,
-    recommendation_text, now_tk, post_application_channel, send_application_card,
+    now_tk, send_application_card, send_application_resume,
     normalize_phone, phone_from_contact, PHONE_HINT, update_interview_channel,
     missing_application_fields,
 )
+from services import drafts, forms
+from services import submit as submit_svc
 
 router = Router()
 
@@ -165,21 +166,56 @@ def position_extra_prompt(position, lang=None):
     return f"{head}\n{body}"
 
 
-async def _start_apply(message: Message, state: FSMContext, vacancy=None, lang=None):
+async def _start_apply(message: Message, state: FSMContext, vacancy=None, lang=None,
+                       fresh=False):
+    """Anketani boshlaydi. Saqlangan qoralama bo'lsa — qolgan joyidan davom etadi.
+
+    Foydalanuvchi Telegram ID si `state.key` dan olinadi (callback'da
+    `message.from_user` bot bo'lib qoladi)."""
+    tg_id = state.key.user_id
     await state.clear()
+    draft = None if fresh else await drafts.load(tg_id, forms.APPLY)
+    data = dict(draft or {})
     if vacancy:
         # Vakansiyadan kirilganda filial va lavozim oldindan to'ldiriladi
-        await state.update_data(
+        data.update(
             _vacancy_id=vacancy["id"],
             _branch_id=vacancy.get("branch_id"),
             branch=vacancy.get("branch_name") or "-",
             position=vacancy["title"],
             _from_vacancy=True,
         )
-    else:
-        await state.update_data(_vacancy_id=None, _from_vacancy=False)
+    elif not draft:
+        data.update(_vacancy_id=None, _from_vacancy=False)
+    await state.set_data(data)
+    if draft and forms.has_progress(forms.APPLY, data):
+        done, total = forms.progress(forms.APPLY, data)
+        await message.answer(
+            t("draft.resumed", lang, done=done, total=total),
+            reply_markup=kb.draft_restart_kb(forms.APPLY, lang),
+        )
+        await _continue(message, state, lang)
+        return
     await state.set_state(Apply.full_name)
     await message.answer(t("apply.intro", lang), reply_markup=kb.cancel_kb(lang))
+
+
+@router.callback_query(F.data == f"draft_restart:{forms.APPLY}")
+async def apply_restart(call: CallbackQuery, state: FSMContext, lang: str = None):
+    """«🔄 Boshidan boshlash» — qoralama o'chadi, anketa birinchi savoldan."""
+    old = await drafts.load(call.from_user.id, forms.APPLY) or {}
+    await drafts.delete(call.from_user.id, forms.APPLY)
+    vacancy = None
+    if old.get("_vacancy_id"):
+        v = await q.get_vacancy(old["_vacancy_id"])
+        if v and v.get("is_active") and not v.get("filled"):
+            vacancy = v
+    try:
+        await call.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await call.answer()
+    await _start_apply(call.message, state, vacancy=vacancy, lang=lang, fresh=True)
 
 
 # Menyu tugmasi
@@ -239,14 +275,93 @@ async def apply_from_vacancy(call: CallbackQuery, state: FSMContext, lang: str =
     Apply.edit_photo,
 ), F.text.in_(kb.CANCEL_BUTTONS))
 async def apply_cancel(message: Message, state: FSMContext, lang: str = None):
+    # Javoblar o'chmaydi — keyingi safar qolgan joyidan davom etadi
+    data = await state.get_data()
+    saved = forms.has_progress(forms.APPLY, data)
+    if saved:
+        await drafts.sync(message.from_user.id, forms.APPLY, data)
     await state.clear()
     user = await q.get_user(message.from_user.id)
     has_applied = bool(user) and await q.count_applications(user["id"]) > 0
+    text = t("apply.cancelled", lang)
+    if saved:
+        text += "\n\n" + t("draft.saved", lang)
     await message.answer(
-        t("apply.cancelled", lang),
+        text,
         reply_markup=kb.main_menu(user["role"] if user else "candidate",
                                   has_applied, lang),
     )
+
+
+# ---------------- SAVOLLARNI SO'RASH (qoralamadan davom etish uchun) ----------------
+# qadam -> (holat, savol raqami yoki None, i18n kaliti, klaviatura(lang, data))
+_SIMPLE_ASKS = {
+    "full_name": (Apply.full_name, 1, "apply.name_q", lambda lang, d: kb.cancel_kb(lang)),
+    "birth_date": (Apply.birth_date, 2, "apply.birth", lambda lang, d: kb.cancel_kb(lang)),
+    "gender": (Apply.gender, 3, "apply.gender", lambda lang, d: kb.apply_gender_kb(lang)),
+    "city": (Apply.city, 4, "apply.city", lambda lang, d: kb.apply_city_kb()),
+    "district": (Apply.district, 5, "apply.district",
+                 lambda lang, d: kb.apply_district_kb(d.get("city"))),
+    "address": (Apply.address, 6, "apply.address", lambda lang, d: kb.cancel_kb(lang)),
+    "education": (Apply.education, 11, "apply.education",
+                  lambda lang, d: kb.apply_education_kb(lang)),
+    "exp_years": (Apply.exp_years, 12, "apply.exp", lambda lang, d: kb.apply_experience_kb(lang)),
+    "prev_years": (Apply.prev_years, 13, "apply.prev_years",
+                   lambda lang, d: kb.apply_prev_years_kb(lang)),
+    "criminal": (Apply.criminal, 14, "apply.criminal", lambda lang, d: kb.apply_criminal_kb(lang)),
+    "marital": (Apply.marital, 15, "apply.marital", lambda lang, d: kb.apply_marital_kb(lang)),
+    "children": (Apply.children, None, "apply.children",
+                 lambda lang, d: kb.apply_children_kb(lang)),
+    "prev_salary": (Apply.prev_salary, 16, "apply.prev_salary",
+                    lambda lang, d: kb.cancel_kb(lang)),
+    "computer_level": (Apply.computer_level, 17, "apply.computer",
+                       lambda lang, d: kb.apply_computer_kb(lang)),
+    "languages": (Apply.languages, 18, "apply.languages", lambda lang, d: kb.cancel_kb(lang)),
+    "work_intent": (Apply.work_intent, 19, "apply.work_intent",
+                    lambda lang, d: kb.apply_work_intent_kb(lang)),
+    "reason": (Apply.reason, 20, "apply.reason", lambda lang, d: kb.cancel_kb(lang)),
+    "phone": (Apply.phone, 21, "apply.phone", lambda lang, d: kb.apply_phone_kb(lang)),
+}
+
+
+async def _ask_step(step, message: Message, state: FSMContext, lang=None):
+    """`step` savolini so'raydi (holatni ham o'rnatadi)."""
+    if step == "branch":
+        return await _ask_branch(message, state, lang)
+    if step == "position":
+        await state.set_state(Apply.position)
+        positions = await q.list_position_names()
+        return await message.answer(
+            f"{q_head(8, lang)}\n{t('apply.position', lang)}",
+            reply_markup=kb.apply_position_kb(positions),
+        )
+    if step == "position_extra":
+        return await _ask_position_extra(message, state, lang)
+    if step == "shift":
+        return await _ask_shift(message, state, lang)
+    if step == "photo":
+        return await _ask_photo(message, state, lang)
+    if step == "resume":
+        return await _ask_resume(message, state, lang)
+    st, num, key, markup = _SIMPLE_ASKS[step]
+    data = await state.get_data()
+    await state.set_state(st)
+    head = f"{q_head(num, lang)}\n" if num else ""
+    await message.answer(head + t(key, lang), reply_markup=markup(lang, data))
+
+
+async def _continue(message: Message, state: FSMContext, lang=None):
+    """Javobdan keyin: qoralamani saqlab, BIRINCHI javobsiz savolga o'tadi.
+
+    Odatda bu navbatdagi savol; qoralamadan davom etilganda (yoki Mini App'da
+    qisman to'ldirilgan bo'lsa) javob berilgan savollar o'tkazib yuboriladi."""
+    tg_id = state.key.user_id
+    data = await drafts.sync(tg_id, forms.APPLY, await state.get_data())
+    await state.set_data(data)
+    step = forms.next_step(forms.APPLY, data)
+    if step is None:
+        return await _show_summary(message, state, lang)
+    return await _ask_step(step, message, state, lang)
 
 
 # 1) Ism
@@ -260,11 +375,7 @@ async def a_name(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(full_name=full_name)
-    await state.set_state(Apply.birth_date)
-    await message.answer(
-        f"{q_head(2, lang)}\n{t('apply.birth', lang)}",
-        reply_markup=kb.cancel_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 2) Tug'ilgan sana
@@ -277,11 +388,7 @@ async def a_birth(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(birth_date=normalized)
-    await state.set_state(Apply.gender)
-    await message.answer(
-        f"{q_head(3, lang)}\n{t('apply.gender', lang)}",
-        reply_markup=kb.apply_gender_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 3) Jins — vakansiyaga moslikni aniqlashda ishlatiladi
@@ -294,11 +401,7 @@ async def a_gender(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(gender=gender)
-    await state.set_state(Apply.city)
-    await message.answer(
-        f"{q_head(4, lang)}\n{t('apply.city', lang)}",
-        reply_markup=kb.apply_city_kb(),
-    )
+    await _continue(message, state, lang)
 
 
 # 4) Shahar/viloyat
@@ -311,11 +414,7 @@ async def a_city(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(city=city)
-    await state.set_state(Apply.district)
-    await message.answer(
-        f"{q_head(5, lang)}\n{t('apply.district', lang)}",
-        reply_markup=kb.apply_district_kb(city),
-    )
+    await _continue(message, state, lang)
 
 
 # 5) Tuman
@@ -330,11 +429,7 @@ async def a_district(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(district=district)
-    await state.set_state(Apply.address)
-    await message.answer(
-        f"{q_head(6, lang)}\n{t('apply.address', lang)}",
-        reply_markup=kb.cancel_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 6) Aniq manzil
@@ -347,13 +442,9 @@ async def a_address(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(address=address)
-    data = await state.get_data()
-    # Vakansiyadan kirilgan bo'lsa filial allaqachon bor — lekin faqat
-    # vakansiyada filial ko'rsatilgan bo'lsa. Aks holda filial so'raladi.
-    if data.get("_from_vacancy") and data.get("_branch_id"):
-        await _ask_position_extra(message, state, lang)
-        return
-    await _ask_branch(message, state, lang)
+    # Vakansiyadan kirilgan bo'lsa filial va lavozim allaqachon bor —
+    # `_continue` ularni avtomatik o'tkazib yuboradi.
+    await _continue(message, state, lang)
 
 
 async def _ask_branch(message: Message, state: FSMContext, lang=None):
@@ -389,20 +480,17 @@ async def a_branch(message: Message, state: FSMContext, lang: str = None):
             t("apply.branch_bad", lang), reply_markup=kb.cancel_kb(lang)
         )
         return
-    await state.update_data(branch=name, _branch_id=bid)
-    await state.set_state(Apply.position)
-    positions = await q.list_position_names()
-    await message.answer(
-        f"{q_head(8, lang)}\n{t('apply.position', lang)}",
-        reply_markup=kb.apply_position_kb(positions),
-    )
+    # Filiallar ro'yxati bo'sh bo'lsa qo'lda yozilgan nom ham javob (aks holda
+    # «birinchi javobsiz savol» doim filialga qaytib, anketa aylanib qolardi)
+    await state.update_data(branch=name, _branch_id=bid, _branch_free=not branches)
+    await _continue(message, state, lang)
 
 
 # 8) Lavozim
 @router.message(Apply.position, F.text)
 async def a_position(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(position=message.text.strip())
-    await _ask_position_extra(message, state, lang)
+    await _continue(message, state, lang)
 
 
 async def _ask_position_extra(message: Message, state: FSMContext, lang=None):
@@ -422,7 +510,7 @@ async def a_position_extra(message: Message, state: FSMContext, lang: str = None
     await state.update_data(position_extra=canon("education", message.text))
     # Forma savoli ishga arizada so'ralmaydi (u faqat «Gulnora Farm hodimi»da).
     await state.update_data(uniform_status="unknown")
-    await _ask_shift(message, state, lang)
+    await _continue(message, state, lang)
 
 
 async def _ask_shift(message: Message, state: FSMContext, lang=None):
@@ -437,87 +525,56 @@ async def _ask_shift(message: Message, state: FSMContext, lang=None):
 @router.message(Apply.shift, F.text)
 async def a_shift(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(shift=canon("shift", message.text))
-    await state.set_state(Apply.education)
-    await message.answer(
-        f"{q_head(11, lang)}\n{t('apply.education', lang)}",
-        reply_markup=kb.apply_education_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 11) Ma'lumot
 @router.message(Apply.education, F.text)
 async def a_education(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(education=canon("education", message.text))
-    await state.set_state(Apply.exp_years)
-    await message.answer(
-        f"{q_head(12, lang)}\n{t('apply.exp', lang)}",
-        reply_markup=kb.apply_experience_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 12) Umumiy tajriba
 @router.message(Apply.exp_years, F.text)
 async def a_exp(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(exp_years=canon("experience", message.text))
-    await state.set_state(Apply.prev_years)
-    await message.answer(
-        f"{q_head(13, lang)}\n{t('apply.prev_years', lang)}",
-        reply_markup=kb.apply_prev_years_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 13) Oldingi ish joyi yili
 @router.message(Apply.prev_years, F.text)
 async def a_prev(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(prev_years=canon("prev_years", message.text))
-    await state.set_state(Apply.criminal)
-    await message.answer(
-        f"{q_head(14, lang)}\n{t('apply.criminal', lang)}",
-        reply_markup=kb.apply_criminal_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 14) Sudlanganlik
 @router.message(Apply.criminal, F.text)
 async def a_criminal(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(criminal=canon("criminal", message.text))
-    await state.set_state(Apply.marital)
-    await message.answer(
-        f"{q_head(15, lang)}\n{t('apply.marital', lang)}",
-        reply_markup=kb.apply_marital_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 15) Oilaviy holat
 @router.message(Apply.marital, F.text)
 async def a_marital(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(marital=canon("marital", message.text))
-    await state.set_state(Apply.children)
-    await message.answer(
-        t("apply.children", lang), reply_markup=kb.apply_children_kb(lang)
-    )
+    await _continue(message, state, lang)
 
 
 # 15b) Farzandlar
 @router.message(Apply.children, F.text)
 async def a_children(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(children=canon("children", message.text))
-    await state.set_state(Apply.prev_salary)
-    await message.answer(
-        f"{q_head(16, lang)}\n{t('apply.prev_salary', lang)}",
-        reply_markup=kb.cancel_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 16) Oldingi maosh
 @router.message(Apply.prev_salary, F.text)
 async def a_prevsalary(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(prev_salary=message.text.strip())
-    await state.set_state(Apply.computer_level)
-    await message.answer(
-        f"{q_head(17, lang)}\n{t('apply.computer', lang)}",
-        reply_markup=kb.apply_computer_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 17) Kompyuter savodxonligi (Word va Excel savollari o'rniga bitta savol)
@@ -531,44 +588,28 @@ async def a_computer(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(computer_level=value)
-    await state.set_state(Apply.languages)
-    await message.answer(
-        f"{q_head(18, lang)}\n{t('apply.languages', lang)}",
-        reply_markup=kb.cancel_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 19) Tillar
 @router.message(Apply.languages, F.text)
 async def a_languages(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(languages=message.text.strip())
-    await state.set_state(Apply.work_intent)
-    await message.answer(
-        f"{q_head(19, lang)}\n{t('apply.work_intent', lang)}",
-        reply_markup=kb.apply_work_intent_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 20) Ishlash niyati
 @router.message(Apply.work_intent, F.text)
 async def a_intent(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(work_intent=canon("work_intent", message.text))
-    await state.set_state(Apply.reason)
-    await message.answer(
-        f"{q_head(20, lang)}\n{t('apply.reason', lang)}",
-        reply_markup=kb.cancel_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 21) Sabab
 @router.message(Apply.reason, F.text)
 async def a_reason(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(reason=message.text.strip())
-    await state.set_state(Apply.phone)
-    await message.answer(
-        f"{q_head(21, lang)}\n{t('apply.phone', lang)}",
-        reply_markup=kb.apply_phone_kb(lang),
-    )
+    await _continue(message, state, lang)
 
 
 # 22) Telefon — faqat +998XXXXXXXXX (bo'sh joysiz, bitta raqam)
@@ -581,7 +622,7 @@ async def a_phone_contact(message: Message, state: FSMContext, lang: str = None)
         )
         return
     await state.update_data(phone=phone)
-    await _ask_photo(message, state, lang)
+    await _continue(message, state, lang)
 
 
 @router.message(Apply.phone, F.text)
@@ -593,7 +634,7 @@ async def a_phone_text(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(phone=phone)
-    await _ask_photo(message, state, lang)
+    await _continue(message, state, lang)
 
 
 async def _ask_photo(message: Message, state: FSMContext, lang=None):
@@ -608,7 +649,7 @@ async def _ask_photo(message: Message, state: FSMContext, lang=None):
 @router.message(Apply.photo, F.photo)
 async def a_photo(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(photo_file_id=message.photo[-1].file_id)
-    await _ask_resume(message, state, lang)
+    await _continue(message, state, lang)
 
 
 @router.message(Apply.photo)
@@ -631,19 +672,20 @@ async def _ask_resume(message: Message, state: FSMContext, lang=None):
 @router.message(Apply.resume, F.document)
 async def a_resume_doc(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(resume_file_id=message.document.file_id, resume_type="document")
-    await _show_summary(message, state, lang)
+    await _continue(message, state, lang)
 
 
 @router.message(Apply.resume, F.photo)
 async def a_resume_photo(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(resume_file_id=message.photo[-1].file_id, resume_type="photo")
-    await _show_summary(message, state, lang)
+    await _continue(message, state, lang)
 
 
 @router.message(Apply.resume, F.text)
 async def a_resume_skip(message: Message, state: FSMContext, lang: str = None):
-    # "⏭️ O'tkazib yuborish" yoki boshqa matn
-    await _show_summary(message, state, lang)
+    # "⏭️ O'tkazib yuborish" yoki boshqa matn — rezyume ixtiyoriy
+    await state.update_data(_resume_done=True)
+    await _continue(message, state, lang)
 
 
 # --------- YAKUNIY TASDIQLASH ---------
@@ -830,7 +872,8 @@ async def app_edit_photo_invalid(message: Message):
 
 async def _back_to_summary(message: Message, state: FSMContext):
     await state.set_state(Apply.confirm)
-    data = await state.get_data()
+    data = await drafts.sync(state.key.user_id, forms.APPLY, await state.get_data())
+    await state.set_data(data)
     await message.answer("✅ O'zgartirildi.", reply_markup=kb.main_menu(
         (await q.get_user(message.from_user.id) or {}).get("role", "candidate")
     ))
@@ -873,27 +916,11 @@ async def app_confirm_cb(call: CallbackQuery, state: FSMContext, bot: Bot):
         )
         return
 
-    user = await q.get_user(call.from_user.id)
-    db_fields = [
-        "full_name", "birth_date", "gender", "city", "district", "address", "position",
-        "position_extra", "uniform_status", "shift", "education", "exp_years",
-        "prev_years", "criminal", "marital", "children", "prev_salary",
-        "computer_level", "languages",
-        "work_intent", "reason", "phone",
-        "resume_file_id", "resume_type", "photo_file_id",
-    ]
-    app_data = {f: data.get(f) for f in db_fields}
-    app_data["user_id"] = user["id"]
-    app_data["vacancy_id"] = data.get("_vacancy_id")
-    app_data["branch_id"] = data.get("_branch_id")
-    aid = await q.add_application(app_data)
-    # Panellarda Telegram nomi emas, anketada kiritilgan ism ko'rinsin
-    await q.set_real_name(tg_id=call.from_user.id, full_name=app_data.get("full_name"))
-    await state.clear()
-    await q.add_log(
-        call.from_user.id, call.from_user.full_name,
-        "ariza_topshirdi", f"Ariza #{aid} — {data.get('position')}"
+    # Saqlash, qoralamani o'chirish, log — bot va Mini App uchun umumiy servis
+    aid, user = await submit_svc.create_application(
+        call.from_user.id, call.from_user.full_name, data
     )
+    await state.clear()
 
     done_text = (
         f"✅ <b>Arizangiz muvaffaqiyatli qabul qilindi!</b>\n\n"
@@ -911,42 +938,8 @@ async def app_confirm_cb(call: CallbackQuery, state: FSMContext, bot: Bot):
         reply_markup=kb.main_menu(user["role"], has_applied=True),
     )
 
-    # HR va Adminlarga yuborish
-    app = await q.get_application(aid)
-    hr_ids = await q.all_user_tg_ids(role=ROLE_HR)
-    admin_ids = await q.all_user_tg_ids(role=ROLE_ADMIN)
-    header = "🔔 <b>Yangi ariza keldi!</b>"
-    if app.get("uniform_status") == "no":
-        header = "👕 <b>Forma kerak!</b>\n" + header
-    # Aynan vakansiyadan kelmagan bo'lsa — ochiq vakansiyalarga moslikni tekshirib,
-    # HR ga avtomatik tavsiya beramiz (tasdiqlashidan oldin).
-    rec = None
-    if not app.get("vacancy_id"):
-        try:
-            threshold = int(await q.get_setting("match_threshold", "60") or "60")
-        except (TypeError, ValueError):
-            threshold = 60
-        vacs = await q.list_vacancies(active_only=True)
-        matches = best_vacancy_matches(app, vacs, threshold=threshold)
-        rec = recommendation_text(matches, app)
-    for tid in set(hr_ids + admin_ids):
-        # Rasm + captionda ma'lumot + tugmalar — hammasi BITTA xabarda
-        await send_application_card(
-            bot, tid, app,
-            reply_markup=kb.application_actions_kb(aid),
-            header=header,
-        )
-        # Rezyume fayli bo'lsa alohida (hujjatni rasm bilan qo'shib bo'lmaydi)
-        await send_application_resume(bot, tid, app)
-        if rec:
-            await safe_send(bot, tid, rec)
-
-    # Nomzodlar (kutuvchilar) kanaliga avtomatik joylash (admin ulagan bo'lsa)
-    candidate_channel = await q.get_setting("candidate_channel")
-    if candidate_channel:
-        chat_id, msg_id = await post_application_channel(bot, candidate_channel, app)
-        if chat_id and msg_id:
-            await q.set_application_channel(aid, chat_id, msg_id)
+    # HR/Admin ga kartochka + nomzodlar kanaliga post (Mini App bilan umumiy)
+    await submit_svc.notify_new_application(bot, aid)
 
 
 # ---------------- MENING ARIZALARIM ----------------

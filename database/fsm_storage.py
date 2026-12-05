@@ -13,7 +13,7 @@ bazadagi tranzaksiyalar bilan qulf talashmaydi, lekin u bilan bir papkada
 import asyncio
 import logging
 import os
-import pickle
+import json
 from typing import Any, Dict, Mapping, Optional
 
 import aiosqlite
@@ -38,10 +38,10 @@ def default_fsm_path(db_path):
 class SQLiteStorage(BaseStorage):
     """aiogram `BaseStorage` — holat va ma'lumot SQLite da.
 
-    Ma'lumot `pickle` bilan saqlanadi (MemoryStorage kabi turlar — tuple, list,
-    son — aynan o'zgarmay qaytadi). Faylga faqat botning o'zi yozadi.
-    Pickle qilib bo'lmaydigan ma'lumot kelsa, xato bermaydi — o'sha kalit
-    avvalgidek xotirada saqlanadi."""
+    Ma'lumot JSON bilan saqlanadi (pickle EMAS — faylni o'qish hech qachon kod
+    bajarmaydi; uni bot ham, API ham ochadi). Anketa qiymatlari satr/son/ro'yxat.
+    JSON ga aylanmaydigan ma'lumot kelsa, xato bermaydi — o'sha kalit
+    avvalgidek xotirada saqlanadi. Eski (pickle) yozuvlar o'qilmaydi — bo'sh qaytadi."""
 
     def __init__(self, path, ttl_days=DEFAULT_TTL_DAYS):
         self.path = path
@@ -118,7 +118,7 @@ class SQLiteStorage(BaseStorage):
         self._memory.pop(k, None)
         if data:
             try:
-                blob = pickle.dumps(data, protocol=pickle.HIGHEST_PROTOCOL)
+                blob = json.dumps(data, ensure_ascii=False)
             except Exception:
                 logger.warning("FSM ma'lumotini saqlab bo'lmadi (%s) — xotirada qoldi", k)
                 self._memory[k] = data
@@ -143,7 +143,9 @@ class SQLiteStorage(BaseStorage):
         if not row or row[0] is None:
             return {}
         try:
-            return dict(pickle.loads(row[0]))
+            raw = row[0].decode("utf-8") if isinstance(row[0], bytes) else row[0]
+            # Eski (pickle) yozuvlar JSON emas — xavfsizlik uchun o'qilmaydi, bo'sh qaytadi
+            return dict(json.loads(raw))
         except Exception:
             logger.warning("FSM ma'lumotini o'qib bo'lmadi (%s) — bo'sh qaytdi", k)
             return {}

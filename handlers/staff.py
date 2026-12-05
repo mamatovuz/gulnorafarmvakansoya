@@ -271,20 +271,15 @@ async def manager_vacancy_confirm(call: CallbackQuery, state: FSMContext, bot: B
         await state.clear()
         return
     await state.clear()
-    rid = await q.add_manager_request({
-        "manager_user_id": user["id"],
-        "branch_id": user.get("branch_id"),
-        "kind": "vacancy",
-        "title": data.get("position"),
-        "staff_count": data.get("staff_count"),
-        "gender": data.get("gender"),
-        "shift": data.get("shift"),
-        "experience": data.get("experience"),
-        "details": data.get("details"),
-    })
-    req = await q.get_manager_request(rid)
-    await q.add_log(call.from_user.id, call.from_user.full_name,
-                    "rahbar_vakansiya_soradi", f"#{rid}")
+    # Saqlash + HR ga xabar — Mini App bilan umumiy servis. Filial endi profildan
+    # ham aniqlanadi (avval users.branch_id bo'sh bo'lsa so'rov filialsiz ketardi).
+    from services.manager import ActionError, create_vacancy_request
+    try:
+        await create_vacancy_request(bot, user, call.from_user.id,
+                                     call.from_user.full_name, data)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
+        return
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
@@ -292,12 +287,6 @@ async def manager_vacancy_confirm(call: CallbackQuery, state: FSMContext, bot: B
     await call.message.answer("✅ So'rovingiz HR ga yuborildi. HR tasdiqlagach "
                               "vakansiya kanalga joylanadi.")
     await call.answer("Yuborildi ✅")
-    await notify_hr_admin(
-        bot,
-        "📨 <b>Filial rahbaridan yangi vakansiya so'rovi!</b>\n\n" + manager_request_text(req),
-        reply_markup=kb.manager_request_actions_kb(rid, "vacancy"),
-        kind="manager_request", ref_id=rid,
-    )
 
 
 @router.message(F.text == "🔧 Texnik nosozlik")

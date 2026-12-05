@@ -605,11 +605,11 @@ def fine_text(fine):
         who += f" ({src})"
     lines = [f"💸 <b>Jarima #{fine['id']}</b>", "━━━━━━━━━━━━"]
     if fine.get("employee_name"):
-        lines.append(f"👤 Xodim: <b>{fine['employee_name']}</b>")
+        lines.append(f"👤 Xodim: <b>{esc(fine['employee_name'])}</b>")
     if fine.get("branch_name"):
-        lines.append(f"🏢 Filial: {fine['branch_name']}")
+        lines.append(f"🏢 Filial: {esc(fine['branch_name'])}")
     lines += [
-        f"💰 Summa: <b>{fine['amount']}</b>",
+        f"💰 Summa: <b>{_v(fine, 'amount')}</b>",
         f"✍️ Sabab: {_v(fine, 'reason')}",
         f"🧑‍💼 Yozgan: {who}",
         f"🕐 Sana: {_v(fine, 'created_at')}",

@@ -87,7 +87,8 @@ def test_sr_role_moliya_keeps_previous_answers(env):
 
     async def prep():
         await ctx.set_state("StaffReg:role")
-        await ctx.set_data({"full_name": "Karimova Dilnoza", "phone": "+998901112233"})
+        await ctx.set_data({"full_name": "Karimova Dilnoza", "birth_date": "01.02.1995",
+                            "phone": "+998901112233", "parent_phone": "+998901112234"})
 
     env.portal.call(prep)
     msg = FakeMessage(830003, "🧮 Moliya bo'limi")

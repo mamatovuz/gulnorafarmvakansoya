@@ -22,10 +22,12 @@ import keyboards as kb
 from i18n import t, tf, canon
 from utils import (
     safe_send, staff_reg_text, uniform_label, now_tk, normalize_phone, PHONE_HINT,
-    post_staff_reg_to_channel, PROFILE_UPDATE_NOTICE, broadcast_request,
+    post_staff_reg_to_channel, PROFILE_UPDATE_NOTICE,
     close_request_notices, handled_by_text, handled_alert_text, employee_state,
     esc, CAPTION_LIMIT, _tg_len,
 )
+from services import drafts, forms
+from services import submit as submit_svc
 
 router = Router()
 logger = logging.getLogger("hrbot.staffreg")
@@ -137,15 +139,126 @@ UPDATE_INTRO = (
 )
 
 
+def _staff_form(update_mode):
+    return forms.STAFF_UPDATE if update_mode else forms.STAFF
+
+
 async def _begin_staff_form(message: Message, state: FSMContext, update_mode=False,
-                            lang=None):
+                            lang=None, fresh=False):
+    """Anketani boshlaydi. Saqlangan qoralama bo'lsa — qolgan joyidan davom etadi.
+    Ro'yxatdan o'tish va ma'lumot yangilash qoralamalari ALOHIDA saqlanadi."""
+    tg_id = state.key.user_id
+    form = _staff_form(update_mode)
     await state.clear()
-    await state.update_data(_update_mode=update_mode)
+    draft = None if fresh else await drafts.load(tg_id, form)
+    data = dict(draft or {})
+    data["_update_mode"] = update_mode
+    await state.set_data(data)
+    if draft and forms.has_progress(form, data):
+        done, total = forms.progress(form, data)
+        await message.answer(
+            t("draft.resumed", lang, done=done, total=total),
+            reply_markup=kb.draft_restart_kb(form, lang),
+        )
+        await _continue_staff(message, state, lang)
+        return
     await state.set_state(StaffReg.full_name)
     await message.answer(
         UPDATE_INTRO if update_mode else t("sreg.intro", lang),
         reply_markup=kb.staff_photo_kb(lang),  # faqat Bekor qilish tugmasi
     )
+
+
+@router.callback_query(F.data.in_({f"draft_restart:{forms.STAFF}",
+                                   f"draft_restart:{forms.STAFF_UPDATE}"}))
+async def staff_restart(call: CallbackQuery, state: FSMContext, lang: str = None):
+    """«🔄 Boshidan boshlash» — shu anketaning qoralamasi o'chadi."""
+    form = call.data.split(":", 1)[1]
+    await drafts.delete(call.from_user.id, form)
+    try:
+        await call.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await call.answer()
+    await _begin_staff_form(call.message, state, update_mode=(form == forms.STAFF_UPDATE),
+                            lang=lang, fresh=True)
+
+
+# ---------------- SAVOLLARNI SO'RASH (qoralamadan davom etish uchun) ----------------
+def _q(n, lang, key):
+    return f"{t('apply.q_num', lang, n=n)}\n{t(key, lang)}"
+
+
+async def _ask_staff_step(step, message: Message, state: FSMContext, lang=None):
+    """`step` savolini so'raydi (holatni ham o'rnatadi)."""
+    data = await state.get_data()
+    if step == "photo":
+        return await _ask_photo(message, state)
+    if step == "passport":
+        return await _ask_passport(message, state)
+    if step == "diploma":
+        return await _ask_diploma(message, state)
+    await state.set_state(getattr(StaffReg, step))
+    if step == "full_name":
+        text, markup = FIRST_QUESTION, kb.staff_photo_kb(lang)
+    elif step == "birth_date":
+        text, markup = _q(2, lang, "sreg.birth"), kb.staff_photo_kb(lang)
+    elif step == "phone":
+        text, markup = _q(3, lang, "sreg.phone"), kb.staff_photo_kb(lang)
+    elif step == "parent_phone":
+        text = ("<b>3b-savol</b>\n👪 <b>Ota yoki onangizning telefon raqamini</b> yozing.\n"
+                f"Misol: <i>+998901234567</i>\n\n{PHONE_HINT}")
+        markup = kb.staff_photo_kb(lang)
+    elif step == "role":
+        text = _q(4, lang, "sreg.role")
+        markup = kb.staff_role_kb(await q.list_position_names())
+    elif step == "address":
+        text, markup = _q(5, lang, "sreg.address"), kb.staff_photo_kb(lang)
+    elif step == "branch":
+        branches = await q.list_branches()
+        if branches:
+            text, markup = _q(6, lang, "sreg.branch"), kb.apply_branch_kb(branches)
+        else:
+            text, markup = _q(6, lang, "sreg.branch_write"), kb.staff_photo_kb(lang)
+    elif step == "shift":
+        text = (f"{_q(7, lang, 'sreg.shift')}\n\n"
+                f"{kb.STAFF_SHIFT_DAY} — odatda 08:00 - 17:00\n"
+                f"{kb.STAFF_SHIFT_NIGHT} — odatda 14:00 - 00:00\n"
+                f"{kb.STAFF_SHIFT_DOUBLE} — ikkala smena")
+        markup = kb.staff_shift_kb()
+    elif step == "work_hours":
+        text = _q(8, lang, "sreg.work_hours")
+        markup = kb.staff_work_hours_kb(data.get("shift"))
+    elif step == "salary":
+        text, markup = _q(9, lang, "sreg.salary"), kb.staff_photo_kb(lang)
+    elif step == "rest_day":
+        text, markup = _q(10, lang, "sreg.rest_day"), kb.staff_rest_day_kb(lang)
+    elif step == "uniform":
+        text, markup = _q(11, lang, "sreg.uniform"), kb.apply_uniform_kb(lang)
+    elif step == "education":
+        text, markup = _q(12, lang, "sreg.education"), kb.staff_education_kb(lang)
+    elif step == "since":
+        text, markup = _q(13, lang, "sreg.since"), kb.staff_since_kb(lang)
+    elif step == "extra":
+        text = "<b>14-savol</b>\n" + (_extra_prompt(data.get("role"), data.get("position"))
+                                      or "🧩 Qo'shimcha ma'lumot:")
+        markup = kb.staff_photo_kb()
+    else:
+        raise ValueError(f"Noma'lum qadam: {step}")
+    await message.answer(text, reply_markup=markup)
+
+
+async def _continue_staff(message: Message, state: FSMContext, lang=None):
+    """Javobdan keyin: qoralamani saqlab, BIRINCHI javobsiz savolga o'tadi."""
+    tg_id = state.key.user_id
+    current = await state.get_data()
+    form = _staff_form(current.get("_update_mode"))
+    data = await drafts.sync(tg_id, form, current)
+    await state.set_data(data)
+    step = forms.next_step(form, data)
+    if step is None:
+        return await _show_confirm(message, state)
+    return await _ask_staff_step(step, message, state, lang)
 
 
 @router.message(tf("btn.staffreg"))
@@ -179,16 +292,22 @@ async def staff_update_start(call: CallbackQuery, state: FSMContext):
 async def staff_reg_cancel(message: Message, state: FSMContext, lang: str = None):
     data = await state.get_data()
     update_mode = bool(data.get("_update_mode"))
+    form = _staff_form(update_mode)
+    # Javoblar o'chmaydi — keyingi safar qolgan joyidan davom etadi
+    saved = forms.has_progress(form, data)
+    if saved:
+        await drafts.sync(message.from_user.id, form, data)
     await state.clear()
+    note = ("\n\n" + t("draft.saved", lang)) if saved else ""
     if update_mode:
         # Yangilash majburiy — bekor qilinsa eslatma qaytadan chiqadi
         await message.answer(
-            PROFILE_UPDATE_NOTICE, reply_markup=kb.profile_update_start_kb()
+            PROFILE_UPDATE_NOTICE + note, reply_markup=kb.profile_update_start_kb()
         )
         return
     user = await q.get_user(message.from_user.id)
     await message.answer(
-        t("sreg.cancelled", lang),
+        t("sreg.cancelled", lang) + note,
         reply_markup=kb.main_menu(user["role"] if user else "candidate", lang=lang),
     )
 
@@ -197,11 +316,7 @@ async def staff_reg_cancel(message: Message, state: FSMContext, lang: str = None
 @router.message(StaffReg.full_name, F.text)
 async def sr_name(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(full_name=message.text.strip())
-    await state.set_state(StaffReg.birth_date)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=2)}\n{t('sreg.birth', lang)}",
-        reply_markup=kb.staff_photo_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 2) Tug'ilgan sana
@@ -215,11 +330,7 @@ async def sr_birth(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(birth_date=norm)
-    await state.set_state(StaffReg.phone)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=3)}\n{t('sreg.phone', lang)}",
-        reply_markup=kb.staff_photo_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 3) Telefon raqam (qo'lda yoziladi) — faqat +998XXXXXXXXX
@@ -233,12 +344,7 @@ async def sr_phone(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(phone=phone)
-    await state.set_state(StaffReg.parent_phone)
-    await message.answer(
-        "<b>3b-savol</b>\n👪 <b>Ota yoki onangizning telefon raqamini</b> yozing.\n"
-        f"Misol: <i>+998901234567</i>\n\n{PHONE_HINT}",
-        reply_markup=kb.staff_photo_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 3b) Ota/ona telefon raqami
@@ -252,12 +358,7 @@ async def sr_parent_phone(message: Message, state: FSMContext, lang: str = None)
         )
         return
     await state.update_data(parent_phone=phone)
-    await state.set_state(StaffReg.role)
-    names = await q.list_position_names()
-    await message.answer(
-        f"{t('apply.q_num', lang, n=4)}\n{t('sreg.role', lang)}",
-        reply_markup=kb.staff_role_kb(names),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 4) Rol / yo'nalish
@@ -274,29 +375,14 @@ async def sr_role(message: Message, state: FSMContext, lang: str = None):
         return
     role, position = got
     await state.update_data(role=role, position=position)
-    await state.set_state(StaffReg.address)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=5)}\n{t('sreg.address', lang)}",
-        reply_markup=kb.staff_photo_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 4) Manzil
 @router.message(StaffReg.address, F.text)
 async def sr_address(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(address=message.text.strip())
-    branches = await q.list_branches()
-    await state.set_state(StaffReg.branch)
-    if branches:
-        await message.answer(
-            f"{t('apply.q_num', lang, n=6)}\n{t('sreg.branch', lang)}",
-            reply_markup=kb.apply_branch_kb(branches),
-        )
-    else:
-        await message.answer(
-            f"{t('apply.q_num', lang, n=6)}\n{t('sreg.branch_write', lang)}",
-            reply_markup=kb.staff_photo_kb(lang),
-        )
+    await _continue_staff(message, state, lang)
 
 
 # 5) Filial
@@ -305,14 +391,7 @@ async def sr_branch(message: Message, state: FSMContext, lang: str = None):
     branches = await q.list_branches()
     name, bid = resolve_branch(message.text, branches)
     await state.update_data(branch_name=name, branch_id=bid)
-    await state.set_state(StaffReg.shift)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=7)}\n{t('sreg.shift', lang)}\n\n"
-        f"{kb.STAFF_SHIFT_DAY} — odatda 08:00 - 17:00\n"
-        f"{kb.STAFF_SHIFT_NIGHT} — odatda 14:00 - 00:00\n"
-        f"{kb.STAFF_SHIFT_DOUBLE} — ikkala smena",
-        reply_markup=kb.staff_shift_kb(),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 6) Smena
@@ -326,12 +405,12 @@ async def sr_shift(message: Message, state: FSMContext, lang: str = None):
             reply_markup=kb.staff_shift_kb(),
         )
         return
-    await state.update_data(shift=text)
-    await state.set_state(StaffReg.work_hours)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=8)}\n{t('sreg.work_hours', lang)}",
-        reply_markup=kb.staff_work_hours_kb(text),
-    )
+    data = await state.get_data()
+    update = {"shift": text}
+    if data.get("shift") and data.get("shift") != text:
+        update["work_hours"] = None  # smena o'zgardi — ish vaqti qayta so'raladi
+    await state.update_data(**update)
+    await _continue_staff(message, state, lang)
 
 
 # 7) Ish vaqti
@@ -352,44 +431,28 @@ async def sr_hours(message: Message, state: FSMContext, lang: str = None):
     # Smena nomini ish vaqti bilan birga saqlaymiz (davomat vaqt regexiga ta'sir qilmaydi)
     shift_prefix = f"{shift} · " if shift else ""
     await state.update_data(work_hours=f"{shift_prefix}{hours}")
-    await state.set_state(StaffReg.salary)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=9)}\n{t('sreg.salary', lang)}",
-        reply_markup=kb.staff_photo_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 7) Oylik
 @router.message(StaffReg.salary, F.text)
 async def sr_salary(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(salary=message.text.strip())
-    await state.set_state(StaffReg.rest_day)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=10)}\n{t('sreg.rest_day', lang)}",
-        reply_markup=kb.staff_rest_day_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 8) Dam olish kuni
 @router.message(StaffReg.rest_day, F.text)
 async def sr_rest(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(rest_day=canon("rest_day", message.text))
-    await state.set_state(StaffReg.uniform)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=11)}\n{t('sreg.uniform', lang)}",
-        reply_markup=kb.apply_uniform_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 9) Forma
 @router.message(StaffReg.uniform, F.text)
 async def sr_uniform(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(uniform_status=uniform_status_from_text(message.text))
-    await state.set_state(StaffReg.education)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=12)}\n{t('sreg.education', lang)}",
-        reply_markup=kb.staff_education_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 9b) Ma'lumoti / diplomi
@@ -403,32 +466,23 @@ async def sr_education(message: Message, state: FSMContext, lang: str = None):
         )
         return
     await state.update_data(education=text)
-    await state.set_state(StaffReg.since)
-    await message.answer(
-        f"{t('apply.q_num', lang, n=13)}\n{t('sreg.since', lang)}",
-        reply_markup=kb.staff_since_kb(lang),
-    )
+    await _continue_staff(message, state, lang)
 
 
 # 10) Necha yildan beri Gulnora Farmda ishlaydi (barcha yo'nalishlar uchun)
 @router.message(StaffReg.since, F.text)
-async def sr_since(message: Message, state: FSMContext):
+async def sr_since(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(since=message.text.replace("🟡", "").replace("🟠", "")
                             .replace("🟢", "").replace("🔵", "").strip())
-    data = await state.get_data()
-    prompt = _extra_prompt(data.get("role"), data.get("position"))
-    if prompt:
-        await state.set_state(StaffReg.extra)
-        await message.answer("<b>14-savol</b>\n" + prompt, reply_markup=kb.staff_photo_kb())
-    else:
-        await _ask_photo(message, state)
+    # Rahbar/direktor bo'lsa «qo'shimcha» savol, aks holda rasm — `_continue_staff` hal qiladi
+    await _continue_staff(message, state, lang)
 
 
 # 11) Rolga oid qo'shimcha
 @router.message(StaffReg.extra, F.text)
-async def sr_extra(message: Message, state: FSMContext):
+async def sr_extra(message: Message, state: FSMContext, lang: str = None):
     await state.update_data(extra_info=message.text.strip())
-    await _ask_photo(message, state)
+    await _continue_staff(message, state, lang)
 
 
 async def _ask_photo(message: Message, state: FSMContext):
@@ -444,7 +498,7 @@ async def _ask_photo(message: Message, state: FSMContext):
 @router.message(StaffReg.photo, F.photo)
 async def sr_photo(message: Message, state: FSMContext):
     await state.update_data(photo_file_id=message.photo[-1].file_id)
-    await _ask_passport(message, state)
+    await _continue_staff(message, state)
 
 
 @router.message(StaffReg.photo, F.text)
@@ -458,8 +512,16 @@ async def sr_photo_missing(message: Message):
 
 # ---------------- PASPORT / ID KARTA (maxfiy — kanalga chiqmaydi) ----------------
 async def _ask_passport(message: Message, state: FSMContext):
-    await state.update_data(passport_files=[])
+    # Avval yuklangan rasm(lar) o'chirilmaydi — qoralamadan davom etilganda kerak
     await state.set_state(StaffReg.passport)
+    have = len((await state.get_data()).get("passport_files") or [])
+    if have:
+        await message.answer(
+            f"🪪 Pasport/ID: <b>{have} ta rasm</b> allaqachon yuklangan.\n"
+            "Orqa tomonini yuboring yoki «✅ Tayyor» tugmasini bosing.",
+            reply_markup=kb.staff_passport_kb(),
+        )
+        return
     await message.answer(
         "🪪 <b>Pasport yoki ID karta rasmi</b>\n"
         "━━━━━━━━━━━━━\n"
@@ -492,9 +554,14 @@ async def sr_passport_file(message: Message, state: FSMContext):
     files = files[:2]  # faqat oldi va orqa
     await state.update_data(passport_files=files)
     if len(files) >= 2:
-        # Oldi + orqa yig'ildi — diplomga o'tamiz
-        await _ask_diploma(message, state)
+        # Oldi + orqa yig'ildi — keyingi savolga (odatda diplom)
+        await state.update_data(_passport_done=True)
+        await _continue_staff(message, state)
     else:
+        synced = await drafts.sync(message.from_user.id,
+                                   _staff_form(data.get("_update_mode")),
+                                   await state.get_data())
+        await state.set_data(synced)
         await message.answer(
             "✅ 1-rasm (oldi tomoni) qabul qilindi.\n"
             "Endi hujjatning <b>orqa</b> tomonini yuboring. "
@@ -513,7 +580,8 @@ async def sr_passport_done(message: Message, state: FSMContext):
             reply_markup=kb.staff_passport_kb(),
         )
         return
-    await _ask_diploma(message, state)
+    await state.update_data(_passport_done=True)
+    await _continue_staff(message, state)
 
 
 @router.message(StaffReg.passport, F.text)
@@ -544,12 +612,13 @@ async def sr_diploma_file(message: Message, state: FSMContext):
     if not file_id:
         return
     await state.update_data(diploma_file=file_id)
-    await _show_confirm(message, state)
+    await _continue_staff(message, state)
 
 
 @router.message(StaffReg.diploma, F.text == kb.STAFF_DIPLOMA_SKIP)
 async def sr_diploma_skip(message: Message, state: FSMContext):
-    await _show_confirm(message, state)
+    await state.update_data(_diploma_done=True)
+    await _continue_staff(message, state)
 
 
 @router.message(StaffReg.diploma, F.text)
@@ -633,45 +702,14 @@ async def sr_confirm(call: CallbackQuery, state: FSMContext, bot: Bot):
             show_alert=True,
         )
         return
-    user = await q.get_user(call.from_user.id)
-    passport_files = data.get("passport_files") or []
-    reg = {
-        "user_id": user["id"],
-        "full_name": data.get("full_name"),
-        "birth_date": data.get("birth_date"),
-        "phone": data.get("phone"),
-        "role": data.get("role"),
-        "position": data.get("position"),
-        "address": data.get("address"),
-        "branch_id": data.get("branch_id"),
-        "branch_name": data.get("branch_name"),
-        "work_hours": data.get("work_hours"),
-        "salary": data.get("salary"),
-        "rest_day": data.get("rest_day"),
-        "uniform_status": data.get("uniform_status") or "unknown",
-        "photo_file_id": data.get("photo_file_id"),
-        "since": data.get("since"),
-        "extra_info": data.get("extra_info"),
-        "education": data.get("education"),
-        "parent_phone": data.get("parent_phone"),
-        "passport_front": passport_files[0] if len(passport_files) >= 1 else None,
-        "passport_back": passport_files[1] if len(passport_files) >= 2 else None,
-        "diploma_file": data.get("diploma_file"),
-    }
-    rid = await q.add_staff_reg(reg)
-    # Panellarda Telegram nomi emas, anketada kiritilgan ism ko'rinsin
-    await q.set_real_name(tg_id=call.from_user.id, full_name=reg.get("full_name"))
-    # Foydalanuvchi telefon raqamini ham yangilab qo'yamiz
-    if data.get("phone"):
-        await q.update_phone(call.from_user.id, data["phone"])
+    # Saqlash, ism/telefon, qoralamani o'chirish — bot va Mini App uchun umumiy
+    rid, reg, user = await submit_svc.create_staff_reg(
+        call.from_user.id, call.from_user.full_name, data
+    )
     if data.get("_update_mode"):
         await _finish_update(call, state, bot, rid, reg, user)
         return
     await state.clear()
-    await q.add_log(
-        call.from_user.id, call.from_user.full_name,
-        "hodim_arizasi", f"Xodim so'rovi #{rid} — {data.get('position')}"
-    )
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
@@ -686,22 +724,7 @@ async def sr_confirm(call: CallbackQuery, state: FSMContext, bot: Bot):
 
     # HR va Adminlarga yuborish. Yuborilgan xabarlar bazaga yoziladi — HR lardan
     # biri tasdiqlaganda/rad etganda qolganlaridagi xabar avtomatik o'chiriladi.
-    full = await q.get_staff_reg(rid)
-    hr_ids = await q.all_user_tg_ids(role=ROLE_HR)
-    admin_ids = await q.all_user_tg_ids(role=ROLE_ADMIN)
-    header = "🔔 <b>Yangi xodim so'rovi (Gulnora Farm hodimi)!</b>\n\n"
-    if reg.get("role") == ROLE_HR:
-        header += (
-            "⚠️ <b>Diqqat: HR bo'limi tanlangan.</b> Tasdiqlansa, bu foydalanuvchiga "
-            "<b>HR paneli</b> (xodim ma'lumotlari, tasdiqlash huquqlari) ochiladi. "
-            "Shaxsini tekshirib tasdiqlang.\n\n"
-        )
-    await broadcast_request(
-        bot, "staff_reg", rid, set(hr_ids + admin_ids),
-        header + staff_reg_text(full),
-        reply_markup=kb.staff_reg_actions_kb(rid),
-        photo=full.get("photo_file_id"),
-    )
+    await submit_svc.notify_staff_reg(bot, rid)
 
 
 async def _finish_update(call: CallbackQuery, state: FSMContext, bot: Bot,
@@ -710,37 +733,9 @@ async def _finish_update(call: CallbackQuery, state: FSMContext, bot: Bot,
 
     DIQQAT: xodimning ROLI o'zgartirilmaydi (o'zi o'ziga yuqori rol bera olmasin).
     Yo'nalish o'zgargan bo'lsa HR ga xabar beriladi — rolni HR o'zgartiradi."""
-    old_profile = await q.get_employee_profile(user["id"]) or {}
     await state.clear()
-    await q.set_staff_reg_status(rid, "updated", handled_by=user["id"])
-    # Yangilangan anketadagi ism panellarda ko'rinsin
-    await q.set_real_name(user_id=user["id"], full_name=reg.get("full_name"))
-    await q.upsert_employee_profile(
-        user_id=user["id"],
-        application_id=old_profile.get("application_id"),
-        role=old_profile.get("role") or user["role"],   # rol o'zgarmaydi
-        position=reg.get("position"),
-        branch_id=reg.get("branch_id"),
-        uniform_status=reg.get("uniform_status") or "unknown",
-        monthly_salary=reg.get("salary"),
-        birth_date=reg.get("birth_date"),
-        address=reg.get("address"),
-        work_hours=reg.get("work_hours"),
-        rest_day=reg.get("rest_day"),
-        photo_file_id=reg.get("photo_file_id"),
-        extra_info=reg.get("extra_info"),
-        since=reg.get("since"),
-        education=reg.get("education"),
-        parent_phone=reg.get("parent_phone"),
-        passport_front=reg.get("passport_front"),
-        passport_back=reg.get("passport_back"),
-        diploma_file=reg.get("diploma_file"),
-    )
-    await q.clear_profile_update(user["id"])
-    await q.add_log(
-        call.from_user.id, user["full_name"],
-        "malumot_yangilandi", f"#{rid} — {reg.get('position')}"
-    )
+    # Profilga yozish (rol o'zgarmaydi) — bot va Mini App uchun umumiy servis
+    old_profile = await submit_svc.finish_staff_update(rid, reg, user)
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
@@ -751,30 +746,9 @@ async def _finish_update(call: CallbackQuery, state: FSMContext, bot: Bot,
         reply_markup=kb.main_menu(old_profile.get("role") or user["role"]),
     )
     await call.answer("Yangilandi ✅")
-
-    full = await q.get_staff_reg(rid)
-    changed = ""
-    if old_profile.get("position") and old_profile["position"] != reg.get("position"):
-        changed = (
-            f"\n⚠️ Lavozim o'zgargan: <b>{old_profile['position']}</b> → "
-            f"<b>{reg.get('position')}</b> (rolni HR o'zgartirishi kerak)"
-        )
     # DIQQAT: yangilangan ma'lumot HECH QANDAY kanalga joylanmaydi —
     # faqat HR va Adminlarga (panelga) boradi.
-    header = f"🔄 <b>Xodim ma'lumotlarini yangiladi</b>{changed}\n"
-    hr_ids = await q.all_user_tg_ids(role=ROLE_HR)
-    admin_ids = await q.all_user_tg_ids(role=ROLE_ADMIN)
-    for tid in set(hr_ids + admin_ids):
-        if full.get("photo_file_id"):
-            try:
-                await bot.send_photo(
-                    tid, full["photo_file_id"],
-                    caption=header + staff_reg_text(full),
-                )
-                continue
-            except Exception:
-                pass
-        await safe_send(bot, tid, header + staff_reg_text(full))
+    await submit_svc.notify_staff_update(bot, rid, old_profile)
 
 
 # ================= HR / ADMIN: TASDIQLASH =================

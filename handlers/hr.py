@@ -993,141 +993,52 @@ async def _finalize_accept(bot: Bot, message: Message, me, aid, branch_id,
 
 
 # ------- SINOV/O'RGANUVCHI: FILIAL RAHBARI «ISHGA KELDI»NI TASDIQLAYDI -------
-async def _can_confirm_arrival(user, prob):
-    """Admin/HR yoki shu filial rahbari tasdiqlashi mumkin."""
-    if not user:
-        return False
-    if user["role"] in (ROLE_ADMIN, ROLE_HR):
-        return True
-    if user["role"] == ROLE_MANAGER:
-        branch_id = user.get("branch_id")
-        if not branch_id:
-            profile = await q.get_employee_profile(user["id"])
-            branch_id = profile.get("branch_id") if profile else None
-        return bool(branch_id) and prob.get("branch_id") == branch_id
-    return False
-
-
-async def _prob_already_handled(call: CallbackQuery, bot: Bot, prob):
-    """Sinov yozuvi allaqachon ko'rib chiqilgan — kim/nima qilgani aytiladi."""
-    await close_request_notices(bot, "prob_arrival", prob["id"],
-                                keep_chat_id=call.from_user.id)
+# Ruxsat (HR/Admin — hamma, rahbar — o'z filiali) va «allaqachon ko'rib chiqilgan»
+# javobi `services.manager.decide_probation_arrival` da.
+async def _decide_arrival(call: CallbackQuery, bot: Bot, arrived):
+    """«✅ Ishga keldi» / «❌ Kelmadi» — mantiq `services.manager` da (Mini App bilan umumiy)."""
+    from services.manager import ActionError, decide_probation_arrival
+    pid = int(call.data.rsplit(":", 1)[1])
+    user = await q.get_user(call.from_user.id)
+    try:
+        res = await decide_probation_arrival(bot, user, call.from_user.id, pid, arrived,
+                                             keep_chat_id=call.from_user.id)
+    except ActionError as e:
+        if e.code == "handled":
+            try:
+                await call.message.edit_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+        await call.answer(e.message, show_alert=True)
+        return
+    prob = res["prob"]
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-    who = prob.get("arrived_by_name") or prob.get("decided_by_name")
-    st = probation_state_label(prob)
-    msg = f"Bu xodim allaqachon ko'rib chiqilgan: {st}"
-    if who:
-        msg += f" — {who}"
-    await call.answer(msg[:200], show_alert=True)
+    if arrived:
+        await call.message.answer(
+            f"✅ <b>{prob.get('full_name')}</b> xodimlar ro'yxatiga qo'shildi.\n"
+            f"🏢 Filial: {prob.get('branch_name') or '-'}"
+        )
+        await call.answer("Qo'shildi ✅")
+    else:
+        await call.message.answer(
+            f"❌ <b>{prob.get('full_name')}</b> ishga kelmadi deb belgilandi. "
+            "Xodim ro'yxatga qo'shilmadi."
+        )
+        await call.answer("Belgilandi")
 
 
 @router.callback_query(F.data.startswith("probarr:ok:"))
 async def probation_arrived(call: CallbackQuery, bot: Bot):
-    pid = int(call.data.rsplit(":", 1)[1])
-    prob = await q.get_probation(pid)
-    if not prob:
-        await call.answer("Yozuv topilmadi.", show_alert=True)
-        return
-    user = await q.get_user(call.from_user.id)
-    if not await _can_confirm_arrival(user, prob):
-        await call.answer("⛔", show_alert=True)
-        return
-    if prob.get("status") != "awaiting":
-        await _prob_already_handled(call, bot, prob)
-        return
-    role = role_from_position(prob.get("position"))
-    # ATOMIK — status, rol, profil va kadrlar harakati bitta tranzaksiyada;
-    # faqat bitta rahbar/HR tasdiqlay oladi.
-    res = await q.confirm_probation_arrival(pid, user["id"], role)
-    if not res:
-        await _prob_already_handled(call, bot, await q.get_probation(pid) or prob)
-        return
-    await q.add_log(call.from_user.id, user.get("full_name"),
-                    "sinov_ishga_keldi", f"muddat #{pid}")
-
-    await close_request_notices(bot, "prob_arrival", pid,
-                                keep_chat_id=call.from_user.id)
-    try:
-        await call.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    await call.message.answer(
-        f"✅ <b>{prob.get('full_name')}</b> xodimlar ro'yxatiga qo'shildi.\n"
-        f"🏢 Filial: {prob.get('branch_name') or '-'}"
-    )
-    await call.answer("Qo'shildi ✅")
-    # Xodimga panel ochilganini bildiramiz
-    if prob.get("employee_tg"):
-        await safe_send(
-            bot, prob["employee_tg"],
-            "🎉 <b>Ishga chiqqaningiz tasdiqlandi!</b>\n\n"
-            f"🏢 Filial: <b>{prob.get('branch_name') or '-'}</b>\n"
-            f"Sizga <b>{ROLE_LABELS.get(role, role)}</b> paneli ochildi.\n"
-            "Menyuni ko'rish uchun /start bosing.",
-            reply_markup=kb.main_menu(role),
-        )
-    notice = (
-        f"✅ <b>Ishga keldi</b> — {prob.get('full_name')} "
-        f"({prob.get('branch_name') or '-'}) xodimlar ro'yxatiga qo'shildi.\n"
-        f"Tasdiqladi: {user.get('full_name') or '-'}"
-    )
-    # HR/Adminга xabar
-    hr_ids = set(await q.all_user_tg_ids(role=ROLE_HR)) | \
-        set(await q.all_user_tg_ids(role=ROLE_ADMIN))
-    hr_ids.discard(call.from_user.id)
-    for tid in hr_ids:
-        await safe_send(bot, tid, notice)
-    # HR tasdiqlagan bo'lsa — rahbarning so'rov xabari o'chdi, unga ham aytamiz
-    if user["role"] in (ROLE_HR, ROLE_ADMIN):
-        for tid in await q.branch_manager_tg_ids(prob.get("branch_id")):
-            if tid != call.from_user.id and tid not in hr_ids:
-                await safe_send(bot, tid, notice)
+    await _decide_arrival(call, bot, arrived=True)
 
 
 @router.callback_query(F.data.startswith("probarr:no:"))
 async def probation_no_show(call: CallbackQuery, bot: Bot):
-    pid = int(call.data.rsplit(":", 1)[1])
-    prob = await q.get_probation(pid)
-    if not prob:
-        await call.answer("Yozuv topilmadi.", show_alert=True)
-        return
-    user = await q.get_user(call.from_user.id)
-    if not await _can_confirm_arrival(user, prob):
-        await call.answer("⛔", show_alert=True)
-        return
     # Ishga chiqmadi — profil yaratilmagan, rol nomzodga qaytadi (ATOMIK)
-    if not await q.mark_probation_no_show(pid, user["id"]):
-        await _prob_already_handled(call, bot, await q.get_probation(pid) or prob)
-        return
-    await q.add_log(call.from_user.id, user.get("full_name"),
-                    "sinov_kelmadi", f"muddat #{pid}")
-
-    await close_request_notices(bot, "prob_arrival", pid,
-                                keep_chat_id=call.from_user.id)
-    try:
-        await call.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    await call.message.answer(
-        f"❌ <b>{prob.get('full_name')}</b> ishga kelmadi deb belgilandi. "
-        "Xodim ro'yxatga qo'shilmadi."
-    )
-    await call.answer("Belgilandi")
-    # HR/Adminga xabar — endi ular boshqa nomzod qidirishi mumkin
-    hr_ids = set(await q.all_user_tg_ids(role=ROLE_HR)) | \
-        set(await q.all_user_tg_ids(role=ROLE_ADMIN))
-    hr_ids.discard(call.from_user.id)
-    for tid in hr_ids:
-        await safe_send(
-            bot, tid,
-            f"❌ <b>Ishga kelmadi</b> — {prob.get('full_name')} "
-            f"({prob.get('branch_name') or '-'}) ishga chiqmadi.\n"
-            f"Belgiladi: {user.get('full_name') or '-'}\n"
-            "Xodim ro'yxatga qo'shilmadi.",
-        )
+    await _decide_arrival(call, bot, arrived=False)
 
 
 # ------- Oylik taklifi: HR nomzodga oylik taklif qiladi -------

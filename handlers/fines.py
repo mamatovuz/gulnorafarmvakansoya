@@ -490,31 +490,20 @@ async def manager_fine_save(message: Message, state: FSMContext, bot: Bot):
     if not user:
         return
     uid, amount = data.get("mfine_uid"), data.get("mfine_amount")
-    reason = message.text.strip()
-    profile = await q.get_employee_profile(uid)
-    if not profile:
-        await message.answer("❗️ Xodim topilmadi.")
+    # Saqlash + xodim/moliya/HR ga xabar — Mini App bilan umumiy servis.
+    # Saqlashda ham filial tekshiriladi (avval faqat xodim tanlashda edi).
+    from services.manager import ActionError, create_manager_fine
+    try:
+        fid = await create_manager_fine(bot, user, message.from_user.id, uid, amount,
+                                        message.text)
+    except ActionError as e:
+        await message.answer(f"❗️ {e.message}")
         return
-    fid = await q.add_fine(uid, amount, reason, user["id"],
-                           branch_id=profile.get("branch_id"), source="manager")
-    await q.add_log(message.from_user.id, user["full_name"], "jarima_yozildi",
-                    f"manager {uid}: {amount}")
     await message.answer(
         f"✅ Jarima saqlandi (#{fid}).\n\n"
         "<i>Jarima moliya bo'limiga yuborildi. Ijro etilsa yoki bekor qilinsa "
         "sizga xabar keladi.</i>"
     )
-    if profile.get("tg_id"):
-        await safe_send(
-            bot, profile["tg_id"],
-            f"💸 Sizga jarima yozildi.\n\n💰 Summa: <b>{amount}</b>\n✍️ Sabab: {reason}"
-            "\n\nBu summa oyligingizdan ayiriladi."
-        )
-    await notify_finance_new_fine(bot, fid, "Filial rahbari")
-    # HR ham xabardor bo'lsin
-    fine = await q.get_fine(fid)
-    for tid in set(await q.all_user_tg_ids(role=ROLE_HR)):
-        await safe_send(bot, tid, "ℹ️ <b>Filial rahbari jarima yozdi</b>\n\n" + fine_text(fine))
 
 
 

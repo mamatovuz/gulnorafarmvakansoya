@@ -6,6 +6,11 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 from i18n import t, choices as i18n_choices, LANG_NAMES, LANGS, TEXTS as I18N_TEXTS
+from config import MINIAPP_URL
+
+# Telegram Mini App — menyudagi tugma (bosilsa ilovani ochish tugmasi yuboriladi).
+# MINIAPP_URL sozlanmagan bo'lsa tugma umuman ko'rsatilmaydi.
+MINIAPP_BTN = "📱 Ilova"
 from database.db import (
     ROLE_ADMIN, ROLE_HR, ROLE_MANAGER, ROLE_EMPLOYEE, ROLE_PHARMACIST,
     ROLE_DIRECTOR, ROLE_ACCOUNTANT, ROLE_IT, ROLE_TECH, ROLE_CANDIDATE,
@@ -68,6 +73,7 @@ MENU_ESCAPE_BUTTONS = {
     FINE_DIGEST_BTN,
     "📋 Kunlik dam olish tasdiqlari", "🛌 Kunlik dam olish",
     "🛌 Dam olish / sinov",
+    MINIAPP_BTN,
 }
 # Tarjima qilinadigan asosiy menyu tugmalari — BARCHA tillardagi ko'rinishi.
 # Avval faqat o'zbekchasi bor edi: rus tilidagi xodim anketa o'rtasida
@@ -93,6 +99,8 @@ def main_menu(role, has_applied=False, lang=None):
         b.button(text=t("btn.staffreg", lang))
         # Nomzod hali ariza topshirmagan bo'lsa — shu 2 ta tugma + til
         if not has_applied:
+            if MINIAPP_URL:
+                b.button(text=MINIAPP_BTN)
             b.button(text=t("btn.lang", lang))
             b.adjust(1)
             return b.as_markup(resize_keyboard=True)
@@ -130,8 +138,18 @@ def main_menu(role, has_applied=False, lang=None):
         b.button(text="🖥 IT xodim panel")
         b.button(text="🏢 Filial rahbari panel")
         b.button(text="🔧 Texnik xodim panel")
+    if MINIAPP_URL:
+        b.button(text=MINIAPP_BTN)
     b.adjust(2, 2, 2, 2, 2, 2)
     return b.as_markup(resize_keyboard=True)
+
+
+def miniapp_open_kb(label="📱 Ilovani ochish"):
+    """Inline WebApp tugmasi — Telegram initData (foydalanuvchi) bilan ochiladi."""
+    from aiogram.types import WebAppInfo
+    b = InlineKeyboardBuilder()
+    b.button(text=label, web_app=WebAppInfo(url=MINIAPP_URL))
+    return b.as_markup()
 
 
 # ---------------- ARIZA klaviaturalari ----------------
@@ -363,19 +381,24 @@ def apply_uniform_kb(lang=None):
     return _group_kb("uniform", row=1, lang=lang)
 
 
-def apply_position_extra_kb(position, lang=None):
+def position_extra_options(position, lang=None):
+    """«Lavozim savoli» variantlari — bot tugmalari va Mini App uchun bitta ro'yxat."""
     p = (position or "").lower()
     if "farm" in p:
         # Ma'lumot ro'yxati bilan bir xil + sertifikat varianti
         extra = "✅ Sertifikatim bor" if (lang or "uz") == "uz" else "✅ Есть сертификат"
-        return _choices(i18n_choices("education", lang) + [extra], row=1, lang=lang)
+        return i18n_choices("education", lang) + [extra]
     if "filial rahbari" in p:
-        return _choices(["🚫 Tajribam yo'q", "👥 1-5 xodim", "👥 6-15 xodim",
-                         "👥 15+ xodim"], row=2, lang=lang)
+        return ["🚫 Tajribam yo'q", "👥 1-5 xodim", "👥 6-15 xodim", "👥 15+ xodim"]
     if "direktor" in p or "director" in p:
-        return _choices(["🟡 1-3 yil", "🟠 3-5 yil", "🟢 5+ yil", "🚫 Tajribam yo'q"],
-                        row=2, lang=lang)
-    return _group_kb("experience", row=2, lang=lang)
+        return ["🟡 1-3 yil", "🟠 3-5 yil", "🟢 5+ yil", "🚫 Tajribam yo'q"]
+    return i18n_choices("experience", lang)
+
+
+def apply_position_extra_kb(position, lang=None):
+    p = (position or "").lower()
+    row = 1 if "farm" in p else 2
+    return _choices(position_extra_options(position, lang), row=row, lang=lang)
 
 
 def apply_phone_kb(lang=None):
@@ -943,6 +966,13 @@ def profile_update_start_kb():
     b = InlineKeyboardBuilder()
     b.button(text="🔄 Yangilash", callback_data="profupd_start")
     b.adjust(1)
+    return b.as_markup()
+
+
+def draft_restart_kb(form, lang=None):
+    """Saqlangan anketadan davom etilganda — «🔄 Boshidan boshlash» tugmasi."""
+    b = InlineKeyboardBuilder()
+    b.button(text=t("draft.restart", lang), callback_data=f"draft_restart:{form}")
     return b.as_markup()
 
 
@@ -1928,8 +1958,10 @@ def manager_menu():
     b.button(text="💬 HR ga xabar")
     b.button(text=MANAGER_FINE_BTN)
     b.button(text=FINES_STATUS_BTN)
+    if MINIAPP_URL:
+        b.button(text=MINIAPP_BTN)
     b.button(text="🏠 Asosiy menyu")
-    b.adjust(2, 2, 2, 2, 2, 2, 1)
+    b.adjust(2, 2, 2, 2, 2, 2, 1, 1)
     return b.as_markup(resize_keyboard=True)
 
 

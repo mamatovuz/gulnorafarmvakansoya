@@ -13,8 +13,26 @@ from states import Reg, GenericEmpSearch
 import keyboards as kb
 from i18n import t, tf, norm_lang
 from utils import check_subscription
+from config import MINIAPP_URL
 
 router = Router()
+
+
+# ---------------- 📱 TELEGRAM MINI APP ----------------
+@router.message(Command("app"))
+@router.message(F.text == kb.MINIAPP_BTN)
+async def open_miniapp(message: Message):
+    """Ilovani ochish tugmasi (inline WebApp — foydalanuvchi ma'lumoti bilan ochiladi)."""
+    if not MINIAPP_URL:
+        await message.answer("📱 Ilova hali sozlanmagan. Botdan foydalanishda davom eting.")
+        return
+    await message.answer(
+        "📱 <b>Gulnora Farm ilovasi</b>\n\n"
+        "Anketa to'ldirish, ma'lumotlarni yangilash va filial rahbari paneli — "
+        "hammasi bitta oynada. Bot ham avvalgidek ishlayveradi; botda boshlagan "
+        "anketangizni ilovada davom ettirishingiz mumkin (va aksincha).",
+        reply_markup=kb.miniapp_open_kb(),
+    )
 
 # Xodim qidiruvidan foydalana oladigan panel rollari
 PANEL_ROLES = {

@@ -15,7 +15,21 @@ from starlette.responses import Response
 
 from api import API_VERSION, settings
 from api.core import ApiError, connect, error_response, ok, write_lock
-from api.routers import comms, employees, integration, org, workforce
+from api.routers import comms, employees, integration, miniapp, org, workforce
+
+# Telegram Mini App frontendi (statik fayllar) — /app/
+MINIAPP_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent / "miniapp"
+# Telegram Web (web.telegram.org) Mini App'ni iframe ichida ochadi
+MINIAPP_FRAME_ANCESTORS = "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
+# Mini App sahifasi uchun to'liq CSP: skript faqat o'zimizdan va Telegram SDK dan,
+# so'rovlar faqat o'z API mizga (initData boshqa joyga yuborilmasin).
+MINIAPP_CSP = (
+    "default-src 'self'; script-src 'self' https://telegram.org; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
+    "base-uri 'none'; object-src 'none'; form-action 'none'; " + MINIAPP_FRAME_ANCESTORS
+)
+# Mini App so'rovi tanasi chegarasi (8 MB fayl base64 da ~10.7 MB bo'ladi)
+MINIAPP_MAX_BODY = 12 * 1024 * 1024
 
 logger = logging.getLogger("hrbot.api")
 
@@ -192,9 +206,29 @@ def create_app() -> FastAPI:
                         media_type=response.media_type)
 
     @app.middleware("http")
+    async def miniapp_body_limit(request: Request, call_next):
+        """Mini App so'rovi juda katta bo'lsa — tanani o'qimasdan rad etamiz
+        (aks holda yuzlab MB JSON xotiraga to'liq o'qilardi)."""
+        if request.url.path.startswith("/api/v1/app/") and \
+                request.method in ("POST", "PUT", "PATCH"):
+            try:
+                size = int(request.headers.get("content-length") or 0)
+            except ValueError:
+                size = 0
+            if size > MINIAPP_MAX_BODY or (
+                    not size and "chunked" in request.headers.get("transfer-encoding", "")):
+                return error_response(413, "too_large", "So'rov juda katta (maks. 8 MB fayl).")
+        return await call_next(request)
+
+    @app.middleware("http")
     async def serialize_writes(request: Request, call_next):
         """Yozuvchi so'rovlar API jarayoni ichida ketma-ket (SQLite yagona writer)."""
-        if request.method in ("POST", "PUT", "PATCH", "DELETE") and                 request.url.path.startswith("/api/v1/"):
+        # Mini App (/api/v1/app/) bu qulfdan tashqarida: u Telegramga fayl/kartochka
+        # yuboradi — sekin tarmoq so'rovi boshqa hamma yozuvlarni to'xtatib qo'ymasin.
+        # Uning yozuvlari qisqa va o'z ulanishida (busy_timeout bilan).
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and \
+                request.url.path.startswith("/api/v1/") and \
+                not request.url.path.startswith("/api/v1/app/"):
             async with write_lock():
                 return await call_next(request)
         return await call_next(request)
@@ -215,7 +249,13 @@ def create_app() -> FastAPI:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.headers["X-Request-Id"] = request.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
+        if request.url.path == "/app" or request.url.path.startswith("/app/"):
+            # Mini App sahifasi: Telegram Web iframe ichida ochilishi kerak;
+            # fayllar har ochilishda yangilansin (deploydan keyin eski JS qolmasin)
+            response.headers["Content-Security-Policy"] = MINIAPP_CSP
+            response.headers["Cache-Control"] = "no-cache"
+        else:
+            response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path.startswith("/api/v1/"):
             response.headers["Cache-Control"] = response.headers.get("Cache-Control", "no-store")
@@ -244,8 +284,19 @@ def create_app() -> FastAPI:
     for r in (employees.router, workforce.attendance, org.branches, org.departments,
               org.positions, workforce.schedules, workforce.leaves, comms.announcements,
               comms.notifications, comms.users, comms.company, integration.integration,
-              integration.hooks, integration.keys):
+              integration.hooks, integration.keys, miniapp.router):
         app.include_router(r, prefix=prefix)
+
+    # Telegram Mini App sahifasi (bot bilan parallel ishlaydi)
+    if MINIAPP_DIR.is_dir():
+        from fastapi.staticfiles import StaticFiles
+        from starlette.responses import RedirectResponse
+
+        @app.get("/app", include_in_schema=False)
+        async def miniapp_root():
+            return RedirectResponse("/app/")
+
+        app.mount("/app", StaticFiles(directory=str(MINIAPP_DIR), html=True), name="miniapp")
 
     def custom_openapi():
         if app.openapi_schema:

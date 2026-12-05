@@ -12,11 +12,15 @@ import logging
 from aiogram import Bot, Dispatcher, BaseMiddleware
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats, CallbackQuery
+from aiogram.types import (
+    BotCommand, BotCommandScopeAllPrivateChats, CallbackQuery, MenuButtonWebApp, WebAppInfo,
+)
 
-from config import BOT_TOKEN, SUPER_ADMINS, DB_PATH
+from config import BOT_TOKEN, SUPER_ADMINS, DB_PATH, MINIAPP_URL
 from database.db import init_db
 from database.fsm_storage import SQLiteStorage, default_fsm_path
+from aiogram.fsm.storage.memory import SimpleEventIsolation
+from services import drafts
 from database import queries as q
 from handlers import register_all
 import keyboards as kb
@@ -53,7 +57,8 @@ class ProfileUpdateMiddleware(BaseMiddleware):
     Faqat «Gulnora Farm hodimi» anketasi (StaffReg) va yangilash tugmalari
     o'tkaziladi. Admin/HR/IT belgilanmaydi — ular kampaniyani boshqaradi."""
 
-    ALLOWED_CALLBACKS = {"profupd_start", "sreg_confirm", "sreg_cancel"}
+    ALLOWED_CALLBACKS = {"profupd_start", "sreg_confirm", "sreg_cancel",
+                         "draft_restart:staff_update"}
 
     async def __call__(self, handler, event, data):
         user = data.get("event_from_user")
@@ -76,8 +81,10 @@ class ProfileUpdateMiddleware(BaseMiddleware):
                 "🔄 Avval ma'lumotlaringizni yangilang.", show_alert=True
             )
             return None
-        # Yarim qolgan boshqa oqim bo'lsa — tozalaymiz (aks holda qulflanib qoladi)
+        # Yarim qolgan boshqa oqim bo'lsa — tozalaymiz (aks holda qulflanib qoladi).
+        # Ishga ariza bo'lsa javoblari qoralamada qoladi.
         if current and state:
+            await drafts.save_state(user.id, current, await state.get_data())
             await state.clear()
         await event.answer(
             PROFILE_UPDATE_NOTICE, reply_markup=kb.profile_update_start_kb()
@@ -116,6 +123,8 @@ class MenuEscapeMiddleware(BaseMiddleware):
         if text and text in MENU_ESCAPE_BUTTONS and state is not None:
             current = await state.get_state()
             if current is not None and not await self._is_answer(current, text):
+                # Yarim anketa o'chmasin — qoralama sifatida saqlanadi
+                await drafts.save_state(state.key.user_id, current, await state.get_data())
                 await state.clear()
                 # aiogram holatni (raw_state) bu middleware'dan OLDIN o'qib qo'ygan.
                 # Uni ham tozalamasak, eski holat handleri baribir ishlab ketadi va
@@ -138,16 +147,23 @@ class MenuEscapeMiddleware(BaseMiddleware):
 
 BOT_COMMANDS = [
     BotCommand(command="start", description="🏠 Botni ishga tushirish"),
+    BotCommand(command="app", description="📱 Ilovani ochish (Mini App)"),
 ]
 
 
 async def setup_bot_commands(bot: Bot):
     """Telegram menyusidagi komandalar ro'yxatini kod orqali o'rnatadi.
 
-    BotFather kerak emas — bot har safar ishga tushganda ro'yxat yangilanadi."""
+    BotFather kerak emas — bot har safar ishga tushganda ro'yxat yangilanadi.
+    MINIAPP_URL bo'lsa, chat yonidagi menyu tugmasi «📱 Ilova» bo'ladi (Mini App)."""
     await bot.set_my_commands(
         BOT_COMMANDS, scope=BotCommandScopeAllPrivateChats()
     )
+    if MINIAPP_URL:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="📱 Ilova", web_app=WebAppInfo(url=MINIAPP_URL))
+        )
+        logger.info("Mini App menyu tugmasi o'rnatildi: %s", MINIAPP_URL)
 
 
 logging.basicConfig(
@@ -167,7 +183,9 @@ async def main():
     )
     # Anketa holati diskda — deploy/restartdan keyin yarim anketa yo'qolmaydi
     fsm_storage = SQLiteStorage(default_fsm_path(DB_PATH))
-    dp = Dispatcher(storage=fsm_storage)
+    # Bitta foydalanuvchining xabarlari ketma-ket ishlanadi — albom qilib yuborilgan
+    # pasport (oldi+orqa) bir vaqtda kelib, bittasi yo'qolib qolmasin.
+    dp = Dispatcher(storage=fsm_storage, events_isolation=SimpleEventIsolation())
     dp.update.outer_middleware(BlockMiddleware())
     # Til hamma joyda kerak — eng birinchi bo'lib aniqlanadi
     dp.message.outer_middleware(LangMiddleware())

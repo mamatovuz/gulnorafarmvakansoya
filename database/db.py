@@ -760,7 +760,22 @@ CREATE TABLE IF NOT EXISTS tech_task_replies (
     created_at TEXT DEFAULT (datetime('now','+5 hours'))
 );
 CREATE INDEX IF NOT EXISTS idx_tech_replies_task ON tech_task_replies(task_id);
+
+-- Yarim to'ldirilgan anketa (qoralama). «❌ Bekor qilish» bosilsa ham o'chmaydi —
+-- qayta boshlaganda qolgan joyidan davom etadi. Bot va Mini App umumiy.
+-- form: apply / staff_reg / staff_update. data: JSON (FSM kalitlari).
+CREATE TABLE IF NOT EXISTS form_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,          -- users.id (ichki)
+    form TEXT NOT NULL,
+    data TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT DEFAULT (datetime('now','+5 hours')),
+    UNIQUE(user_id, form)
+);
 """
+
+# Shuncha kundan beri tegilmagan qoralamalar ishga tushishda o'chiriladi
+FORM_DRAFT_TTL_DAYS = 30
 
 # Ishga arizadagi standart yo'nalishlar (positions jadvali bo'sh bo'lsa seed qilinadi)
 DEFAULT_POSITIONS = [
@@ -1230,6 +1245,11 @@ async def init_db():
                     (address, lat, lon, phone, wh, row[0]),
                 )
         await _seed_dayoff_report_exclusions(db)
+        # Tashlab ketilgan qoralamalar (pasport rasmi id lari ham bor) uzoq turmasin
+        await db.execute(
+            "DELETE FROM form_drafts WHERE updated_at < datetime('now','+5 hours', ?)",
+            (f"-{FORM_DRAFT_TTL_DAYS} days",),
+        )
         await db.commit()
 
 

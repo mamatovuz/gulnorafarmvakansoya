@@ -13,7 +13,7 @@ from database.db import ROLE_HR, ROLE_ADMIN, ROLE_MANAGER, request_status_label
 from states import DayoffForm
 import keyboards as kb
 from i18n import tf
-from utils import safe_send, broadcast_request, close_request_notices, handled_alert_text
+from utils import safe_send, broadcast_request
 from handlers.dayoff_plan import canonical_weekday
 
 router = Router()
@@ -299,83 +299,39 @@ async def _can_handle(user, req):
     return False
 
 
-@router.callback_query(F.data.startswith("doacc:"))
-async def dayoff_approve(call: CallbackQuery, bot: Bot):
+async def _decide(call: CallbackQuery, bot: Bot, approve):
+    """Tasdiqlash/rad etish — mantiq `services.manager` da (Mini App bilan umumiy)."""
+    from services.manager import ActionError, decide_dayoff_request
     user = await q.get_user(call.from_user.id)
     rid = int(call.data.split(":")[1])
-    req = await q.get_dayoff_request(rid)
-    if not req:
-        await call.answer("So'rov topilmadi.", show_alert=True)
+    try:
+        await decide_dayoff_request(bot, user, call.from_user.id, rid, approve,
+                                    keep_chat_id=call.from_user.id)
+    except ActionError as e:
+        if e.code == "handled":
+            try:
+                await call.message.edit_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+        await call.answer(e.message, show_alert=True)
         return
-    if not await _can_handle(user, req):
-        await call.answer("⛔ Bu boshqa filial so'rovi.", show_alert=True)
-        return
-    if req.get("status") != "new":
-        await call.answer("Allaqachon ko'rib chiqilgan.", show_alert=True)
-        return
-    if not await q.claim_request("dayoff_requests", rid, "approved", user["id"], "new"):
-        try:
-            await call.message.edit_reply_markup(reply_markup=None)
-        except Exception:
-            pass
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("dayoff_requests", rid)),
-            show_alert=True,
-        )
-        return
-    await close_request_notices(bot, "dayoff", rid, keep_chat_id=call.from_user.id)
-    # Yangi dam olish kunini profilga yozamiz
-    if req.get("to_day"):
-        await q.update_rest_day(req["user_id"], req["to_day"])
-    await q.add_log(call.from_user.id, user["full_name"], "dam_olish_tasdiq", f"#{rid}")
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await call.message.answer(f"✅ Dam olish so'rovi #{rid} tasdiqlandi.")
-    await call.answer("Tasdiqlandi ✅")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            f"✅ Dam olish kunini almashtirish so'rovingiz tasdiqlandi.\n"
-            f"Yangi dam olish kuningiz: <b>{req.get('to_day')}</b>",
-        )
+    if approve:
+        await call.message.answer(f"✅ Dam olish so'rovi #{rid} tasdiqlandi.")
+        await call.answer("Tasdiqlandi ✅")
+    else:
+        await call.message.answer(f"❌ Dam olish so'rovi #{rid} rad etildi.")
+        await call.answer("Rad etildi")
+
+
+@router.callback_query(F.data.startswith("doacc:"))
+async def dayoff_approve(call: CallbackQuery, bot: Bot):
+    await _decide(call, bot, approve=True)
 
 
 @router.callback_query(F.data.startswith("dorej:"))
 async def dayoff_reject(call: CallbackQuery, bot: Bot):
-    user = await q.get_user(call.from_user.id)
-    rid = int(call.data.split(":")[1])
-    req = await q.get_dayoff_request(rid)
-    if not req:
-        await call.answer("So'rov topilmadi.", show_alert=True)
-        return
-    if not await _can_handle(user, req):
-        await call.answer("⛔ Bu boshqa filial so'rovi.", show_alert=True)
-        return
-    if req.get("status") != "new":
-        await call.answer("Allaqachon ko'rib chiqilgan.", show_alert=True)
-        return
-    if not await q.claim_request("dayoff_requests", rid, "rejected", user["id"], "new"):
-        try:
-            await call.message.edit_reply_markup(reply_markup=None)
-        except Exception:
-            pass
-        await call.answer(
-            handled_alert_text(await q.request_handler_info("dayoff_requests", rid)),
-            show_alert=True,
-        )
-        return
-    await close_request_notices(bot, "dayoff", rid, keep_chat_id=call.from_user.id)
-    await q.add_log(call.from_user.id, user["full_name"], "dam_olish_rad", f"#{rid}")
-    try:
-        await call.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    await call.message.answer(f"❌ Dam olish so'rovi #{rid} rad etildi.")
-    await call.answer("Rad etildi")
-    if req.get("user_tg"):
-        await safe_send(
-            bot, req["user_tg"],
-            "😔 Dam olish kunini almashtirish so'rovingiz rad etildi.",
-        )
+    await _decide(call, bot, approve=False)

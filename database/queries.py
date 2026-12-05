@@ -1456,6 +1456,53 @@ async def profile_update_progress():
         await db.close()
 
 
+# ---------------- ANKETA QORALAMALARI (bot + Mini App) ----------------
+async def save_form_draft(user_id, form, data):
+    """Qoralamani yozadi (bor bo'lsa almashtiradi). user_id — users.id."""
+    db = await _conn()
+    try:
+        await db.execute(
+            """INSERT INTO form_drafts (user_id, form, data, updated_at)
+               VALUES (?, ?, ?, datetime('now','+5 hours'))
+               ON CONFLICT(user_id, form) DO UPDATE SET
+                   data=excluded.data, updated_at=excluded.updated_at""",
+            (user_id, form, json.dumps(data or {}, ensure_ascii=False)),
+        )
+        await db.commit()
+    finally:
+        await db.close()
+
+
+async def get_form_draft(user_id, form):
+    """Qoralama (dict) yoki None."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "SELECT data FROM form_drafts WHERE user_id=? AND form=?", (user_id, form)
+        )
+        row = await cur.fetchone()
+        if not row:
+            return None
+        try:
+            data = json.loads(row["data"] or "{}")
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
+    finally:
+        await db.close()
+
+
+async def delete_form_draft(user_id, form):
+    db = await _conn()
+    try:
+        await db.execute(
+            "DELETE FROM form_drafts WHERE user_id=? AND form=?", (user_id, form)
+        )
+        await db.commit()
+    finally:
+        await db.close()
+
+
 # ---------------- MA'LUMOTI / DIPLOM STATISTIKASI ----------------
 NO_DIPLOMA = "❌ Diplom yo'q"
 
@@ -3056,6 +3103,7 @@ async def delete_employee_completely(user_id):
         await db.execute("DELETE FROM employee_profiles WHERE user_id=?", (user_id,))
         await db.execute("DELETE FROM staff_regs WHERE user_id=?", (user_id,))
         await db.execute("DELETE FROM probations WHERE user_id=?", (user_id,))
+        await db.execute("DELETE FROM form_drafts WHERE user_id=?", (user_id,))
         await db.execute("DELETE FROM users WHERE id=?", (user_id,))
         await db.commit()
     finally:

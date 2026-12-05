@@ -275,6 +275,26 @@ TEXTS = {
         "uz": "❌ Ariza bekor qilindi.",
         "ru": "❌ Заявка отменена.",
     },
+    # ---------- Anketa qoralamasi (bekor qilinsa ham saqlanadi) ----------
+    "draft.saved": {
+        "uz": "📝 Javoblaringiz saqlandi. Anketani qayta ochsangiz — qolgan joyidan "
+              "davom etasiz.",
+        "ru": "📝 Ваши ответы сохранены. Откройте анкету снова — продолжите с того "
+              "же места.",
+    },
+    "draft.resumed": {
+        "uz": "📝 <b>Oldingi anketangiz saqlangan</b> ({done}/{total} savol).\n"
+              "Qolgan savollardan davom etamiz. Boshidan to'ldirmoqchi bo'lsangiz — "
+              "«🔄 Boshidan boshlash» tugmasini bosing.",
+        "ru": "📝 <b>Ваша прошлая анкета сохранена</b> ({done}/{total} вопросов).\n"
+              "Продолжаем с оставшихся вопросов. Чтобы заполнить заново — нажмите "
+              "«🔄 Начать заново».",
+    },
+    "draft.restart": {"uz": "🔄 Boshidan boshlash", "ru": "🔄 Начать заново"},
+    "apply.name_q": {
+        "uz": "👤 Ism-sharifingizni kiriting.\nMisol: <i>Ravshanova Robiya</i>",
+        "ru": "👤 Введите ваше Ф.И.О.\nНапример: <i>Равшанова Робия</i>",
+    },
     "apply.sent": {
         "uz": "✅ <b>Arizangiz muvaffaqiyatli qabul qilindi!</b>",
         "ru": "✅ <b>Ваша заявка успешно принята!</b>",
