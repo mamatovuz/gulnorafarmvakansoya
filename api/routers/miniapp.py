@@ -29,7 +29,7 @@ from i18n import norm_lang
 from services import forms
 from services import manager as mgr
 from services import submit as submit_svc
-from utils import safe_send
+from utils import esc, safe_send
 
 router = APIRouter(prefix="/app", tags=["Mini App"])
 logger = logging.getLogger("hrbot.api.miniapp")
@@ -622,6 +622,156 @@ async def manager_fine(body: FineCreate, me=Depends(current_user)):
     except mgr.ActionError as e:
         raise _http_error(e)
     return ok({"id": fid})
+
+
+# ================= RAHBAR: 🔧 nosozlik, so'rovlarim, vakansiyalarim, arizalar, HR ga xabar =====
+def _manager_only(me):
+    if me["user"].get("role") not in mgr.MANAGER_ROLES:
+        raise ApiError(403, "forbidden", "Bu bo'lim faqat filial rahbari uchun.")
+    return me["user"]
+
+
+async def _mgr(coro):
+    try:
+        return await coro
+    except mgr.ActionError as e:
+        raise _http_error(e)
+
+
+@router.get("/manager/tech-options", summary="🔧 Texnik nosozlik formasi variantlari")
+async def manager_tech_options(me=Depends(current_user)):
+    _manager_only(me)
+    return ok(mgr.tech_issue_options())
+
+
+class TechIssue(BaseModel):
+    details: str = Field("", max_length=2000)
+    category: str = Field(..., max_length=60)
+    priority: str = Field(..., max_length=10)
+    deadline: str = Field(..., max_length=100)
+    photo: Optional[str] = Field(None, max_length=MAX_UPLOAD_B64,
+                                 description="Rasm, base64 (ixtiyoriy, maks. 8 MB)")
+
+
+@router.post("/manager/tech-issue", summary="🔧 Texnik nosozlik (HR tasdig'iga)")
+async def manager_tech_issue(body: TechIssue, me=Depends(current_user)):
+    """Asl xabar (rasm yoki matn) rahbarning bot chatiga yuboriladi va o'sha xabar
+    HR ga, tasdiqdan keyin texniklarga ko'chiriladi — bot oqimi bilan bir xil."""
+    from aiogram.types import BufferedInputFile
+    user = _manager_only(me)
+    _rate_limit(me["tg"], "submit")
+    details = (body.details or "").strip()
+    # Telegram'ga hech narsa yuborilmasidan oldin tekshiruv
+    await _mgr(mgr.validate_tech_issue(details, body.category, body.priority, body.deadline,
+                                       has_photo=bool(body.photo)))
+    raw = None
+    if body.photo:
+        try:
+            raw = base64.b64decode(body.photo, validate=True)
+        except (binascii.Error, ValueError):
+            raise ApiError(422, "bad_file", "Rasm buzilgan.")
+        if not raw or len(raw) > MAX_UPLOAD_BYTES:
+            raise ApiError(413, "too_large", "Rasm juda katta (maks. 8 MB).")
+        if _sniff(raw) not in IMAGE_TYPES:
+            raise ApiError(422, "bad_type", "Faqat rasm (JPG/PNG) yuklang.")
+    bot = get_bot()
+    text = "🔧 <b>Texnik nosozlik</b> (ilovadan)" + (f"\n\n{esc(details)}" if details else "")
+    try:
+        if raw:
+            msg = await bot.send_photo(me["tg"], BufferedInputFile(raw, filename="nosozlik.jpg"),
+                                       caption=text[:1000])
+        else:
+            msg = await bot.send_message(me["tg"], text)
+    except Exception:
+        logger.warning("Texnik nosozlik xabarini yuborib bo'lmadi (tg=%s)", me["tg"], exc_info=True)
+        raise ApiError(502, "send_failed", "Xabarni yuborib bo'lmadi. Botni ishga tushirganingizni "
+                                           "(/start) tekshiring.")
+    res = await _mgr(mgr.submit_tech_issue(
+        bot, user, me["tg"], details=details, category=body.category, priority=body.priority,
+        deadline=body.deadline, src_chat_id=me["tg"], src_message_id=msg.message_id,
+        kind=mgr.TECH_KIND_PHOTO if raw else mgr.TECH_KIND_TEXT))
+    return ok(res)
+
+
+@router.get("/manager/my-requests", summary="📋 Mening so'rovlarim (vakansiya + texnik)")
+async def manager_my_requests(me=Depends(current_user)):
+    return ok(await _mgr(mgr.my_requests(_manager_only(me))))
+
+
+@router.get("/manager/vacancies", summary="📢 Mening vakansiyalarim")
+async def manager_my_vacancies(me=Depends(current_user)):
+    return ok(await _mgr(mgr.my_vacancies(_manager_only(me))))
+
+
+@router.post("/manager/vacancies/{vid}/finish", summary="✅ Xodim topildi — vakansiyani yopish")
+async def manager_vacancy_finish(vid: int, me=Depends(current_user)):
+    user = _manager_only(me)
+    _rate_limit(me["tg"], "write")
+    return ok(await _mgr(mgr.finish_vacancy(get_bot(), user, me["tg"], vid)))
+
+
+@router.get("/manager/applications", summary="📥 Filialga kelgan arizalar")
+async def manager_applications(branch_id: Optional[int] = None, me=Depends(current_user)):
+    user, bid = await _manager(me, branch_id)
+    return ok(await _mgr(mgr.branch_applications(user, bid)))
+
+
+class MessageBody(BaseModel):
+    text: str = Field(..., max_length=3500)
+
+
+@router.post("/manager/message", summary="💬 HR ga xabar")
+async def manager_message(body: MessageBody, me=Depends(current_user)):
+    user = _manager_only(me)
+    _rate_limit(me["tg"], "submit")
+    bid = await mgr.manager_branch_id(user)
+    branch = await q.get_branch(bid) if bid else None
+    return ok(await _mgr(mgr.message_hr(get_bot(), user, me["tg"], body.text,
+                                        branch_name=(branch or {}).get("name"))))
+
+
+# ================= BOSH SAHIFA: kutayotgan ishlar soni =================
+@router.get("/badges", summary="Bosh sahifa: bo'limlardagi kutayotgan ishlar")
+async def badges(me=Depends(current_user)):
+    """Har bo'lim uchun {"total", "items": [{"key", "count", "href"}]} — bosh sahifada
+    «Bugun nima qilish kerak» ro'yxati va bo'lim tugmalaridagi raqamlar uchun."""
+    user = me["user"]
+    role = user.get("role") or ""
+    out = {}
+
+    def pack(name, items):
+        items = [{"key": k, "count": int(n or 0), "href": h} for k, n, h in items if n]
+        out[name] = {"total": sum(i["count"] for i in items), "items": items}
+
+    if role == ROLE_MANAGER:
+        bid = await mgr.manager_branch_id(user)
+        if bid:
+            c = await q.branch_dashboard_counts(bid)
+            plans = await _plans(user, bid)
+            pending = sum(1 for p in plans if p["status"] != "confirmed" and not p["locked"])
+            to_rate = sum(1 for r in await q.list_manager_requests_detailed(user["id"], limit=40)
+                          if r.get("task_status") == "done")
+            pack("manager", [("plans", pending, "#/manager/plans"),
+                             ("dayoff", c.get("dayoff_requests"), "#/manager/requests"),
+                             ("probation", c.get("probations"), "#/manager/requests"),
+                             ("rate", to_rate, "#/manager/myreq")])
+    if role in PANEL_SECTIONS["hr"]:
+        c = await q.hr_dashboard_counts()
+        pack("hr", [("staff_regs", c.get("staff_regs"), "#/hr/regs"),
+                    ("hr_requests", (c.get("work_hours") or 0) + (c.get("transfers") or 0)
+                     + (c.get("raises") or 0) + (c.get("dayoff") or 0), "#/hr/requests"),
+                    ("manager_requests", c.get("manager_requests"), "#/hr/mreq"),
+                    ("apps", c.get("apps_new"), "#/hr/apps"),
+                    ("prob_awaiting", c.get("prob_awaiting"), "#/hr/probation")])
+    if role in PANEL_SECTIONS["finance"]:
+        counts = await q.fines_status_counts(period=now_tk().strftime("%Y-%m"))
+        pack("finance", [("fines_pending", (counts.get("pending") or (0, 0))[0],
+                          "#/finance/control")])
+    if role in PANEL_SECTIONS["tech"]:
+        c = await q.tech_task_counts(tech_user_id=None if role == ROLE_ADMIN else user["id"])
+        pack("tech", [("tech_new", c.get("new"), "#/tech/new"),
+                      ("tech_active", c.get("active"), "#/tech/active")])
+    return ok(out)
 
 
 # ================= XODIM (2-bosqich): profil, jarimalar, murojaatlar =================

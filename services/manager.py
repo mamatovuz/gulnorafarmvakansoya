@@ -274,3 +274,221 @@ async def confirm_plan(bot, user, actor_tg, plan_id, force=False):
     await _clear_plan_notices(bot, plan_id)
     await q.add_log(actor_tg, user.get("full_name"), "dam_olish_reja_tasdiq", f"plan#{plan_id}")
     return {"confirmed": True, "mismatches": mismatches}
+
+
+# ================= 🔧 TEXNIK NOSOZLIK (rahbar -> HR -> texnik) =================
+TECH_PRIORITIES = ("urgent", "normal")
+TECH_KIND_TEXT = "📝 Matn"
+TECH_KIND_PHOTO = "🖼 Rasm"
+
+
+def tech_issue_options():
+    """Mini App formasi uchun: kategoriyalar, muddat tugmalari."""
+    from database.db import TECH_CATEGORIES
+    return {
+        "categories": list(TECH_CATEGORIES),
+        "deadlines": [kb.TECH_DEADLINE_TODAY, kb.TECH_DEADLINE_TOMORROW, kb.TECH_DEADLINE_2,
+                      kb.TECH_DEADLINE_3, kb.TECH_DEADLINE_WEEK],
+        "priorities": [{"value": "urgent", "label": kb.TECH_PRIO_URGENT},
+                       {"value": "normal", "label": kb.TECH_PRIO_NORMAL}],
+    }
+
+
+def tech_issue_header(user, branch_name, kind, category, deadline, priority):
+    """HR/admin ga boradigan sarlavha (asl xabar undan keyin ko'chiriladi)."""
+    prio_line = "🚨 <b>SHOSHILINCH</b>\n" if priority == "urgent" else ""
+    return (
+        "🔧 <b>Filial rahbaridan texnik nosozlik!</b>\n"
+        "━━━━━━━━━━━━\n"
+        f"{prio_line}"
+        f"👤 Rahbar: <b>{esc(user.get('full_name') or '-')}</b>\n"
+        f"🏢 Filial: {esc(branch_name or '-')}\n"
+        f"🗂 Turi: {esc(kind)}\n"
+        f"🏷 Kategoriya: {esc(category or '-')}\n"
+        f"⏰ Muddat: {esc(deadline)}"
+    )
+
+
+async def validate_tech_issue(details, category, priority, deadline, has_photo=False):
+    """Forma tekshiruvi — Telegram'ga hech narsa yuborilmasidan oldin ham chaqiriladi."""
+    from database.db import TECH_CATEGORIES
+    if category not in TECH_CATEGORIES:
+        raise ActionError("invalid", "Muammo turini ro'yxatdan tanlang.")
+    if priority not in TECH_PRIORITIES:
+        raise ActionError("invalid", "Shoshilinchlik darajasini tanlang.")
+    if not (deadline or "").strip():
+        raise ActionError("invalid", "Muddatni tanlang yoki yozing.")
+    if not has_photo and len((details or "").strip()) < 3:
+        raise ActionError("invalid", "Nosozlikni qisqacha yozing (nima buzilgan, qayerda).")
+
+
+async def submit_tech_issue(bot, user, actor_tg, *, details, category, priority, deadline,
+                            src_chat_id, src_message_id, kind=TECH_KIND_TEXT):
+    """Texnik nosozlik: rahbar so'rovi + HR tasdig'ini kutayotgan topshiriq.
+
+    `src_chat_id/src_message_id` — asl xabar (matn/rasm/video) rahbar chatida;
+    HR ga va tasdiqdan keyin texniklarga aynan shu xabar ko'chiriladi.
+    {"id", "delivered"} qaytaradi."""
+    from handlers.staff import _deadline_to_iso
+    if not user or user.get("role") not in MANAGER_ROLES:
+        raise ActionError("forbidden", "⛔ Faqat filial rahbari uchun.")
+    details = (details or "").strip()[:2000]
+    deadline = (deadline or "").strip()[:100]
+    await validate_tech_issue(details, category, priority, deadline,
+                              has_photo=kind != TECH_KIND_TEXT)
+    branch_id = await manager_branch_id(user)
+    rid = await q.add_manager_request({
+        "manager_user_id": user["id"], "branch_id": branch_id, "kind": "technical",
+        "title": f"{kind} — texnik nosozlik", "staff_count": None,
+        "details": details or f"({kind})",
+    })
+    await q.add_tech_task({
+        "manager_request_id": rid, "branch_id": branch_id, "manager_user_id": user["id"],
+        "title": f"{kind} — texnik nosozlik", "details": details, "kind": kind,
+        "deadline": deadline, "deadline_at": _deadline_to_iso(deadline),
+        "category": category, "priority": priority,
+        "src_chat_id": src_chat_id, "src_message_id": src_message_id,
+        "status": "pending_hr",
+    })
+    await q.add_log(actor_tg, user.get("full_name") or "?", "texnik_nosozlik", f"#{rid}")
+    branch = await q.get_branch(branch_id) if branch_id else None
+    header = tech_issue_header(user, branch["name"] if branch else None, kind, category,
+                               deadline, priority)
+    ids = await _hr_admin_ids()
+    # Kartochka (tugmalar bilan) request_notices ga yoziladi — bitta HR hal qilsa,
+    # qolganlaridagi tugmalar o'chadi
+    await broadcast_request(bot, "manager_request", rid, ids, header,
+                            reply_markup=kb.manager_request_actions_kb(rid, "technical"))
+    delivered = 0
+    for tid in ids:
+        try:
+            await bot.copy_message(chat_id=tid, from_chat_id=src_chat_id,
+                                   message_id=src_message_id)
+            delivered += 1
+        except Exception:
+            pass
+    return {"id": rid, "delivered": delivered}
+
+
+# ================= 📋 MENING SO'ROVLARIM (rahbar) =================
+def _tech_brief(row):
+    """Rahbarga ko'rinadigan texnik ish holati (baho ham — o'zi qo'ygan)."""
+    from utils import tech_status_label
+    st = row.get("task_status")
+    return {
+        "task_id": row.get("task_id"), "task_status": st,
+        "task_status_label": tech_status_label(st) if st else None,
+        "tech": row.get("tech_name"), "category": row.get("task_category"),
+        "deadline": row.get("task_deadline"), "rating": row.get("task_rating"),
+        "can_rate": st == "done",
+    }
+
+
+async def my_requests(user, limit=40):
+    """Rahbar yuborgan so'rovlar (vakansiya + texnik) — holati va texnik ish bosqichi."""
+    if not user or user.get("role") not in MANAGER_ROLES:
+        raise ActionError("forbidden", "⛔")
+    from database.db import request_status_label
+    rows = await q.list_manager_requests_detailed(user["id"], limit=limit)
+    out = []
+    for r in rows:
+        item = {
+            "id": r["id"], "kind": r.get("kind"), "title": r.get("title"),
+            "details": r.get("details"), "staff_count": r.get("staff_count"),
+            "status": r.get("status"), "status_label": request_status_label(r.get("status")),
+            "branch": r.get("branch_name"), "created_at": r.get("created_at"),
+            "hr_comment": r.get("hr_comment"),
+        }
+        if r.get("kind") == "technical":
+            item.update(_tech_brief(r))
+        out.append(item)
+    return out
+
+
+# ================= 📢 MENING VAKANSIYALARIM =================
+def _vacancy_state(v):
+    if v.get("filled"):
+        return "filled", "✅ Yakunlangan (xodim topildi)"
+    if v.get("is_active"):
+        return "active", "🟢 Faol — nomzodlar qabul qilinmoqda"
+    return "closed", "🔴 Yopiq"
+
+
+async def my_vacancies(user):
+    if not user or user.get("role") not in MANAGER_ROLES:
+        raise ActionError("forbidden", "⛔")
+    out = []
+    for v in await q.list_vacancies_by_manager_request_creator(user["id"], limit=30):
+        state, label = _vacancy_state(v)
+        out.append({
+            "id": v["id"], "title": v.get("title"), "branch": v.get("branch_name"),
+            "staff_count": v.get("staff_count"), "shift": v.get("shift"),
+            "state": state, "state_label": label, "created_at": v.get("created_at"),
+        })
+    return out
+
+
+async def finish_vacancy(bot, user, actor_tg, vid):
+    """«Hodimlar soni to'ldi» — vakansiya yakunlanadi, kanaldagi e'lon yangilanadi.
+    Faqat shu vakansiyani so'ragan rahbar (yoki admin)."""
+    from handlers.staff import notify_hr_admin
+    from utils import mark_vacancy_channel_filled
+    if not user or user.get("role") not in MANAGER_ROLES:
+        raise ActionError("forbidden", "⛔")
+    v = await q.get_vacancy(vid)
+    if not v:
+        raise ActionError("not_found", "Vakansiya topilmadi.")
+    if user.get("role") != ROLE_ADMIN:
+        req = await q.get_manager_request(v.get("manager_request_id")) \
+            if v.get("manager_request_id") else None
+        if not req or req.get("manager_user_id") != user["id"]:
+            raise ActionError("forbidden", "Bu vakansiya sizning so'rovingiz emas.")
+    if v.get("filled"):
+        raise ActionError("handled", "Bu vakansiya allaqachon yakunlangan.")
+    await q.mark_vacancy_filled(vid)
+    await q.add_log(actor_tg, user.get("full_name"), "vakansiya_yakunladi", f"#{vid}")
+    v = await q.get_vacancy(vid)
+    channel_ok = await mark_vacancy_channel_filled(bot, v)
+    await notify_hr_admin(
+        bot,
+        "✅ <b>Vakansiya yakunlandi</b>\n\n"
+        f"💼 {esc(v.get('title') or '-')} · 🏢 {esc(v.get('branch_name') or '-')}\n"
+        f"Filial rahbari «{esc(user.get('full_name') or '-')}» hodimlar soni "
+        "to'lganini bildirdi.",
+    )
+    return {"id": vid, "channel_updated": bool(channel_ok)}
+
+
+# ================= 📋 FILIAL ARIZALARI =================
+async def branch_applications(user, branch_id, limit=50):
+    """Filialga kelgan ishga arizalar (faqat ko'rish) + holatlar bo'yicha soni."""
+    from services.hr_panel import application_brief
+    if not user or user.get("role") not in MANAGER_ROLES:
+        raise ActionError("forbidden", "⛔")
+    if not branch_id:
+        raise ActionError("invalid", "Filial aniqlanmadi.")
+    apps = await q.filter_applications({"branch_id": branch_id}, limit=limit)
+    counts = {"new": 0, "interview": 0, "accepted": 0, "rejected": 0}
+    for a in apps:
+        counts[a.get("status")] = counts.get(a.get("status"), 0) + 1
+    return {"items": [application_brief(a) for a in apps], "counts": counts}
+
+
+# ================= 💬 HR GA XABAR =================
+async def message_hr(bot, user, actor_tg, text, branch_name=None):
+    """Rahbardan HR/admin ga erkin xabar (matn HTML uchun tozalanadi)."""
+    from handlers.staff import notify_hr_admin
+    if not user or user.get("role") not in MANAGER_ROLES:
+        raise ActionError("forbidden", "⛔")
+    text = (text or "").strip()
+    if len(text) < 2:
+        raise ActionError("invalid", "Xabarni yozing.")
+    header = (
+        "💬 <b>Filial rahbaridan xabar</b>\n"
+        f"👤 {esc(user.get('full_name') or '-')}\n"
+        f"🏢 Filial: {esc(branch_name or '-')}\n"
+        "━━━━━━━━━━━━\n"
+    )
+    await notify_hr_admin(bot, header + esc(text[:3500]))
+    await q.add_log(actor_tg, user.get("full_name") or "?", "rahbar_hr_xabar", "")
+    return {"sent": True}

@@ -784,9 +784,9 @@ def tech_task_text(task, for_tech=False, for_admin=False):
         f"🗂 Turi: {_v(task, 'kind')}",
     ]
     if task.get("category"):
-        lines.append(f"🏷 Kategoriya: {task['category']}")
+        lines.append(f"🏷 Kategoriya: {esc(task['category'])}")
     if task.get("details"):
-        lines.append(f"📝 Muammo: {task['details']}")
+        lines.append(f"📝 Muammo: {esc(task['details'])}")
     lines.append(f"⏰ Muddat: {_v(task, 'deadline')}")
     # Texnik xodimga baho/holat ochib berilmaydi: «done» ham «rated» ham oddiy
     # «✅ Bajarildi» ko'rinishida bo'ladi (yulduz soni sezilmasin).
@@ -796,7 +796,7 @@ def tech_task_text(task, for_tech=False, for_admin=False):
     else:
         lines.append(f"📌 Holati: {tech_status_label(_status)}")
     if task.get("tech_name") and not for_tech:
-        lines.append(f"🔧 Texnik xodim: {task['tech_name']}")
+        lines.append(f"🔧 Texnik xodim: {esc(task['tech_name'])}")
 
     # Statistika — HR/Direktor panelida (va texnik xodimning yakunlangan ishida)
     if for_admin:
@@ -976,9 +976,9 @@ def tech_channel_text(task):
         f"🗂 Turi: {_v(task, 'kind')}",
     ]
     if task.get("category"):
-        lines.append(f"🏷 Kategoriya: {task['category']}")
+        lines.append(f"🏷 Kategoriya: {esc(task['category'])}")
     if task.get("details"):
-        lines.append(f"📝 Muammo: {task['details']}")
+        lines.append(f"📝 Muammo: {esc(task['details'])}")
     lines.append(f"⏰ Muddat: {_v(task, 'deadline')}")
     if task.get("cost"):
         lines.append(f"💸 Xarajat: {_fmt_sum(task['cost'])}")

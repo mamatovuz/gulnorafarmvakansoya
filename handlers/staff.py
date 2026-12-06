@@ -21,7 +21,7 @@ from utils import (
     safe_send, manager_request_text, employee_profile_text, fine_text,
     send_employee_profile,
     application_text, send_application_resume, send_application_photo,
-    vacancy_channel_text, mark_vacancy_channel_filled, gender_label,
+    vacancy_channel_text, gender_label,
     broadcast_request, now_tk,
 )
 
@@ -454,73 +454,30 @@ async def tech_issue_send(call: CallbackQuery, state: FSMContext, bot: Bot):
     if not user or user["role"] not in (ROLE_MANAGER, ROLE_ADMIN):
         await call.answer("⛔", show_alert=True)
         return
+    from services.manager import ActionError, submit_tech_issue
     data = await state.get_data()
     await state.clear()
-    chat_id = data.get("ti_chat_id")
-    message_id = data.get("ti_message_id")
-    kind = data.get("ti_kind") or "📝 Matn"
-    caption = data.get("ti_caption") or ""
-    deadline = data.get("ti_deadline") or "Kelishiladi"
-    deadline_at = data.get("ti_deadline_at")
-    category = data.get("ti_category")
-    priority = data.get("ti_priority") or "normal"
-    branch_id = user.get("branch_id") or await _manager_branch_id(user)
-    rid = await q.add_manager_request({
-        "manager_user_id": user["id"],
-        "branch_id": branch_id,
-        "kind": "technical",
-        "title": f"{kind} — texnik nosozlik",
-        "staff_count": None,
-        "details": caption or f"({kind})",
-    })
-    # Texnik topshiriq — HR tasdig'ini kutadi (pending_hr). HR tasdiqlagach
-    # media manbasidan (rahbar chati) texnik xodimlarga ko'chiriladi.
-    await q.add_tech_task({
-        "manager_request_id": rid,
-        "branch_id": branch_id,
-        "manager_user_id": user["id"],
-        "title": f"{kind} — texnik nosozlik",
-        "details": caption,
-        "kind": kind,
-        "deadline": deadline,
-        "deadline_at": deadline_at,
-        "category": category,
-        "priority": priority,
-        "src_chat_id": chat_id,
-        "src_message_id": message_id,
-        "status": "pending_hr",
-    })
-    await q.add_log(call.from_user.id, call.from_user.full_name, "texnik_nosozlik", f"#{rid}")
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-
-    branch = await q.get_branch(branch_id) if branch_id else None
-    prio_line = "🚨 <b>SHOSHILINCH</b>\n" if priority == "urgent" else ""
-    header = (
-        "🔧 <b>Filial rahbaridan texnik nosozlik!</b>\n"
-        "━━━━━━━━━━━━\n"
-        f"{prio_line}"
-        f"👤 Rahbar: <b>{user.get('full_name') or call.from_user.full_name}</b>\n"
-        f"🏢 Filial: {branch['name'] if branch else '-'}\n"
-        f"🗂 Turi: {kind}\n"
-        f"🏷 Kategoriya: {category or '-'}\n"
-        f"⏰ Muddat: {deadline}"
-    )
-    hr_ids = set(await q.all_user_tg_ids(role=ROLE_HR))
-    hr_ids |= set(await q.all_user_tg_ids(role=ROLE_ADMIN))
-    delivered = 0
-    for tid in hr_ids:
-        # Avval sarlavha, so'ng xabarning AYNAN o'zini (media+caption) ko'chiramiz
-        await safe_send(bot, tid, header,
-                        reply_markup=kb.manager_request_actions_kb(rid, "technical"))
-        try:
-            await bot.copy_message(chat_id=tid, from_chat_id=chat_id,
-                                   message_id=message_id)
-            delivered += 1
-        except Exception:
-            pass
+    # Umumiy servis (Mini App bilan bir xil): so'rov + HR tasdig'ini kutayotgan
+    # topshiriq; HR ga sarlavha (tugmalar bilan) va asl xabar nusxasi
+    try:
+        res = await submit_tech_issue(
+            bot, user, call.from_user.id,
+            details=data.get("ti_caption") or "",
+            category=data.get("ti_category"),
+            priority=data.get("ti_priority") or "normal",
+            deadline=data.get("ti_deadline") or "Kelishiladi",
+            src_chat_id=data.get("ti_chat_id"), src_message_id=data.get("ti_message_id"),
+            kind=data.get("ti_kind") or "📝 Matn",
+        )
+    except ActionError as e:
+        await call.message.answer("⚠️ " + e.message)
+        await call.answer()
+        return
+    delivered = res["delivered"]
     await call.message.answer(
         f"✅ Texnik nosozlik HR ga yuborildi ({delivered} ta qabul qiluvchiga)."
         if delivered else
@@ -605,35 +562,23 @@ async def manager_vacancy_finish_cb(call: CallbackQuery, bot: Bot):
     if not user or user["role"] not in (ROLE_MANAGER, ROLE_ADMIN):
         await call.answer("⛔", show_alert=True)
         return
+    from services.manager import ActionError, finish_vacancy
     vid = int(call.data.split(":")[1])
-    v = await q.get_vacancy(vid)
-    if not v:
-        await call.answer("Vakansiya topilmadi.", show_alert=True)
+    # Umumiy servis: egasini tekshiradi, kanal e'lonini yangilaydi, HR ga xabar
+    try:
+        res = await finish_vacancy(bot, user, call.from_user.id, vid)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
         return
-    if v.get("filled"):
-        await call.answer("Bu vakansiya allaqachon yakunlangan.", show_alert=True)
-        return
-    await q.mark_vacancy_filled(vid)
-    await q.add_log(call.from_user.id, user.get("full_name"), "vakansiya_yakunladi", f"#{vid}")
-    # Kanaldagi postni yangilaymiz
-    v = await q.get_vacancy(vid)
-    channel_ok = await mark_vacancy_channel_filled(bot, v)
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-    note = " Kanaldagi e'lon yangilandi." if channel_ok else ""
+    note = " Kanaldagi e'lon yangilandi." if res["channel_updated"] else ""
     await call.message.answer(
         f"✅ Vakansiya #{vid} yakunlandi — hodimlar soni to'ldi.{note}"
     )
     await call.answer("Yakunlandi ✅")
-    # HR/Admin ga xabar
-    await notify_hr_admin(
-        bot,
-        f"✅ <b>Vakansiya yakunlandi</b>\n\n"
-        f"💼 {v.get('title')} · 🏢 {v.get('branch_name') or '-'}\n"
-        f"Filial rahbari «{user.get('full_name')}» hodimlar soni to'lganini bildirdi.",
-    )
 
 
 @router.message(F.text == "👥 Filial xodimlari")
@@ -803,17 +748,16 @@ async def manager_message_start(message: Message, state: FSMContext):
 
 @router.message(ManagerMessageForm.text, F.text)
 async def manager_message_send(message: Message, state: FSMContext, bot: Bot):
+    from services.manager import ActionError, message_hr
     user = await q.get_user(message.from_user.id)
     await state.clear()
     branch = await q.get_branch(user["branch_id"]) if user and user.get("branch_id") else None
-    header = (
-        "💬 <b>Filial rahbaridan xabar</b>\n"
-        f"👤 {user.get('full_name') if user else '-'}\n"
-        f"🏢 Filial: {branch['name'] if branch else '-'}\n"
-        "━━━━━━━━━━━━\n"
-    )
-    await notify_hr_admin(bot, header + message.text.strip())
-    await q.add_log(message.from_user.id, message.from_user.full_name, "rahbar_hr_xabar", "")
+    try:
+        await message_hr(bot, user, message.from_user.id, message.text,
+                         branch_name=branch["name"] if branch else None)
+    except ActionError as e:
+        await message.answer("⚠️ " + e.message)
+        return
     await message.answer("✅ Xabaringiz HR ga yuborildi.")
 
 

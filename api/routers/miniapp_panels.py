@@ -287,6 +287,38 @@ async def hr_application_reject(aid: int, body: AppRejectBody, me=section("hr"))
                                                      reason=body.reason)))
 
 
+@router.get("/hr/manager-requests", summary="HR: rahbar so'rovlari (xodim kerak / texnik)")
+async def hr_manager_requests(status: str = "new", me=section("hr")):
+    return ok(await _act(hr_panel.manager_requests(status)))
+
+
+@router.post("/hr/manager-requests/{rid}",
+             summary="HR: rahbar so'rovi — qabul (vakansiya / texnikka) yoki yopish")
+async def hr_manager_request_decide(rid: int, body: DecisionBody, me=section("hr")):
+    _write(me)
+    res = await _act(hr_panel.decide_manager_request(_bot(), me["user"], me["tg"], rid,
+                                                     body.approve))
+    return ok({k: v for k, v in res.items() if k != "extra"})
+
+
+class BroadcastBody(BaseModel):
+    target: str = Field(..., max_length=20)
+    text: str = Field(..., max_length=3500)
+    branch_id: Optional[int] = None
+    trust: bool = False
+
+
+@router.post("/hr/broadcast", summary="HR: 📢 xabarnoma / 🔐 ishonch xabari (fonda yuboriladi)")
+async def hr_broadcast(body: BroadcastBody, tasks: BackgroundTasks, me=section("hr")):
+    _rate_limit(me["tg"], "submit")
+    job = await _act(hr_panel.prepare_broadcast(me["user"], body.target, body.text,
+                                                branch_id=body.branch_id, trust=body.trust))
+    # Ko'p qabul qiluvchi bo'lsa yuborish vaqt oladi — javob darhol qaytadi,
+    # natija HR ning bot chatiga yoziladi
+    tasks.add_task(hr_panel.run_broadcast, _bot(), me["user"], me["tg"], job)
+    return ok({"queued": job["count"], "label": job["label"], "trust": bool(job["notice_id"])})
+
+
 # =====================================================================
 #                             MOLIYA
 # =====================================================================

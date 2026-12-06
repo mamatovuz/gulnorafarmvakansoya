@@ -2164,6 +2164,29 @@ async def list_manager_requests(status=None, manager_user_id=None, limit=30):
         await db.close()
 
 
+async def list_manager_requests_detailed(manager_user_id, limit=40):
+    """Rahbar so'rovlari + bog'liq texnik topshiriq holati (bitta so'rovda)."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT mr.*, b.name AS branch_name,
+                      tt.id AS task_id, tt.status AS task_status, tt.rating AS task_rating,
+                      tt.category AS task_category, tt.deadline AS task_deadline,
+                      tech.full_name AS tech_name
+               FROM manager_requests mr
+               LEFT JOIN branches b ON b.id=mr.branch_id
+               LEFT JOIN tech_tasks tt ON tt.id=(
+                   SELECT MAX(t2.id) FROM tech_tasks t2 WHERE t2.manager_request_id=mr.id)
+               LEFT JOIN users tech ON tech.id=tt.tech_user_id
+               WHERE mr.manager_user_id=?
+               ORDER BY mr.id DESC LIMIT ?""",
+            (manager_user_id, int(limit)),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+    finally:
+        await db.close()
+
+
 async def set_manager_request_status(rid, status, handled_by=None, comment=None):
     db = await _conn()
     try:

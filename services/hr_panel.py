@@ -554,3 +554,231 @@ async def reject_application(bot, user, actor_tg, aid, template=None, reason=Non
     if a.get("applicant_tg"):
         delivered = await safe_send(bot, a["applicant_tg"], html)
     return {"id": aid, "status": "rejected", "delivered": bool(delivered)}
+
+
+# ================= 📨 RAHBAR SO'ROVLARI (➕ xodim kerak / 🔧 texnik nosozlik) =================
+MR_STATUSES = ("new", "accepted", "closed", "all")
+
+
+def manager_request_brief(r):
+    return {
+        "id": r["id"], "kind": r.get("kind"), "title": r.get("title"),
+        "details": r.get("details"), "staff_count": r.get("staff_count"),
+        "shift": r.get("shift"), "experience": r.get("experience"), "gender": r.get("gender"),
+        "branch": r.get("branch_name"), "manager": r.get("manager_name"),
+        "status": r.get("status"), "status_label": request_status_label(r.get("status")),
+        "created_at": r.get("created_at"),
+    }
+
+
+async def manager_requests(status="new", limit=40):
+    """Rahbarlardan kelgan so'rovlar; texnik bo'lsa — topshiriq tafsiloti bilan."""
+    if status not in MR_STATUSES:
+        raise ActionError("invalid", "Noma'lum holat.")
+    rows = await q.list_manager_requests(status=None if status == "all" else status, limit=limit)
+    out = []
+    for r in rows:
+        item = manager_request_brief(r)
+        if r.get("kind") == "technical":
+            task = await q.get_tech_task_by_request(r["id"])
+            if task:
+                item.update(category=task.get("category"), deadline=task.get("deadline"),
+                            urgent=(task.get("priority") or "") == "urgent",
+                            task_status=task.get("status"),
+                            has_media=bool(task.get("src_message_id")
+                                           and (task.get("kind") or "") != "📝 Matn"))
+        out.append(item)
+    return out
+
+
+async def _assign_tech_task(bot, user, actor_tg, req, rid):
+    """Texnik nosozlik tasdiqlandi: barcha texniklarga (media bilan) yuboriladi,
+    kanalga ochiq kartochka. {"task_id", "delivered"} qaytaradi."""
+    from database.db import ROLE_TECH
+    from utils import post_open_tech_task_to_channel, tech_task_text
+    task = await q.get_tech_task_by_request(rid)
+    if not task:
+        return {"task_id": None, "delivered": 0}
+    tid = task["id"]
+    await q.approve_tech_task(tid, user["id"])          # pending_hr -> assigned (atomik)
+    task = await q.get_tech_task(tid)
+    tech_ids = set(await q.all_user_tg_ids(role=ROLE_TECH))
+    if not tech_ids:
+        await q.add_log(actor_tg, _name(user), "texnik_tasdiq_texniksiz", f"#{rid}")
+        return {"task_id": tid, "delivered": 0}
+    header = tech_task_text(task, for_tech=True) + (
+        "\n\n📎 Muammo tafsiloti (rasm/fayl) quyida 👇\n"
+        "Ishni boshlaganingizda va tugatganingizda tugmalarni bosing."
+    )
+    markup = kb.tech_task_actions_kb(tid, "assigned")
+    delivered = 0
+    for chat in tech_ids:
+        try:
+            msg = await bot.send_message(chat, header, reply_markup=markup)
+        except Exception:
+            continue
+        delivered += 1
+        if task.get("src_chat_id") and task.get("src_message_id"):
+            try:
+                await bot.copy_message(chat_id=chat, from_chat_id=task["src_chat_id"],
+                                       message_id=task["src_message_id"])
+            except Exception:
+                pass
+        try:   # kim olsa — qolganlaridagi tugmalar o'chadi
+            await q.add_request_notice("tech_task", tid, chat, msg.message_id)
+        except Exception:
+            pass
+    await q.add_log(actor_tg, _name(user), "texnik_topshiriq_yuborildi",
+                    f"#{rid} -> {delivered} texnik")
+    await post_open_tech_task_to_channel(bot, tid)
+    return {"task_id": tid, "delivered": delivered}
+
+
+async def _open_vacancy(bot, user, req, rid):
+    """«➕ Xodim kerak» qabul qilindi: vakansiya ochiladi va kanalga joylanadi.
+    (vacancy_id, kanal holati: "posted" | "failed" | "no_channel") qaytaradi."""
+    from utils import post_vacancy_to_channel
+    shift = req.get("shift") or "Kelishiladi"
+    work_time = shift
+    if "(" in shift and ")" in shift:
+        work_time = shift[shift.find("(") + 1:shift.find(")")].strip()
+    req_lines = [f"Kerakli soni: {req.get('staff_count') or '-'} nafar"]
+    if req.get("experience"):
+        req_lines.append(f"Tajriba: {req['experience']}")
+    if req.get("details"):
+        req_lines.append(req["details"])
+    vid = await q.add_vacancy({
+        "title": req.get("title") or "Yangi xodim", "branch_id": req.get("branch_id"),
+        "job_type": "Filial rahbari so'rovi", "shift": shift, "salary": "Kelishiladi",
+        "work_time": work_time, "staff_count": req.get("staff_count"),
+        "experience": req.get("experience"), "gender": req.get("gender"),
+        "manager_request_id": rid, "requirements": "\n".join(req_lines),
+        "responsibilities": "HR suhbatida aniqlanadi.",
+        "conditions": f"Rahbar so'rovi #{rid} asosida ochildi.", "is_active": True,
+    }, created_by=user["id"])
+    channel = await q.get_setting("vacancy_channel") or await q.get_setting("secret_channel")
+    if not channel:
+        return vid, "no_channel"
+    chat_id, msg_id = await post_vacancy_to_channel(bot, channel, await q.get_vacancy(vid))
+    if msg_id:
+        await q.set_vacancy_channel(vid, chat_id, msg_id)
+        return vid, "posted"
+    return vid, "failed"
+
+
+async def decide_manager_request(bot, user, actor_tg, rid, accept, keep_chat_id=None):
+    """✅ Qabul (vakansiya ochish / texnikka yuborish) yoki ❌ yopish — ATOMIK.
+    Natija: {"id", "kind", "status", "vacancy_id"?, "channel"?, "delivered"?}."""
+    check_hr(user)
+    req = await q.get_manager_request(rid)
+    if not req:
+        raise ActionError("not_found", "So'rov topilmadi.")
+    status = "accepted" if accept else "closed"
+    if not await q.claim_request("manager_requests", rid, status, user["id"], "new"):
+        raise await _handled("manager_requests", rid)
+    await close_request_notices(bot, "manager_request", rid, keep_chat_id=keep_chat_id)
+    out = {"id": rid, "kind": req.get("kind"), "status": status}
+    if not accept:
+        if req.get("kind") == "technical":
+            task = await q.get_tech_task_by_request(rid)
+            if task and task.get("status") in ("pending_hr", "assigned"):
+                await q.set_tech_task_status(task["id"], "closed")
+                await close_request_notices(bot, "tech_task", task["id"])
+        await q.add_log(actor_tg, _name(user), "rahbar_sorovi_yopildi", f"#{rid}")
+        await safe_send(bot, req.get("manager_tg"), f"❌ Siz yuborgan so'rov #{rid} yopildi.")
+        return out
+    if req.get("kind") == "technical":
+        res = await _assign_tech_task(bot, user, actor_tg, req, rid)
+        out.update(res)
+        await safe_send(
+            bot, req.get("manager_tg"),
+            f"✅ Siz yuborgan texnik nosozlik (#{rid}) HR tomonidan tasdiqlandi va "
+            "texnik xodimga yuborildi. Ish tugagach sizdan uni baholash so'raladi.")
+        return out
+    extra = ""
+    if req.get("kind") == "vacancy":
+        vid, channel = await _open_vacancy(bot, user, req, rid)
+        out.update(vacancy_id=vid, channel=channel)
+        extra = f"\n💼 Vakansiya ochildi: #{vid}"
+        if channel == "posted":
+            extra += " · 📣 kanalga joylandi"
+        elif channel == "failed":
+            extra += " · ⚠️ kanalga joylab bo'lmadi (botni kanalga admin qiling)"
+    await q.add_log(actor_tg, _name(user), "rahbar_sorovi_qabul", f"#{rid}")
+    await safe_send(bot, req.get("manager_tg"),
+                    f"✅ Siz yuborgan so'rov #{rid} HR tomonidan qabul qilindi.{extra}")
+    out["extra"] = extra
+    return out
+
+
+# ================= 📢 XABARNOMA (matn) =================
+BROADCAST_TARGETS = ("all", "staff", "candidate", "manager", "branch")
+
+
+async def broadcast_recipients(target, branch_id=None):
+    """(tg_id -> ism, yorliq). Bot «📢 Xabarnoma» bilan bir xil guruhlar."""
+    names = {}
+    if target == "branch":
+        if not branch_id:
+            raise ActionError("invalid", "Filialni tanlang.")
+        profiles = await q.search_employees(branch_id=branch_id, limit=None)
+        names = {p["tg_id"]: p.get("full_name") for p in profiles if p.get("tg_id")}
+        br = await q.get_branch(branch_id)
+        return names, f"filial: {br['name'] if br else branch_id}"
+    if target == "staff":
+        profiles = await q.search_employees(limit=None)
+        names = {p["tg_id"]: p.get("full_name") for p in profiles if p.get("tg_id")}
+        return names, "barcha xodimlar"
+    if target == "all":
+        return {tid: None for tid in await q.all_user_tg_ids()}, "barchaga"
+    if target in ("candidate", "manager"):
+        return {tid: None for tid in await q.all_user_tg_ids(role=target)}, f"rol: {target}"
+    raise ActionError("invalid", "Kimga yuborilishini tanlang.")
+
+
+async def prepare_broadcast(user, target, text, branch_id=None, trust=False):
+    """Tekshiruv + qabul qiluvchilar. Yuborish `run_broadcast` da (fon vazifa)."""
+    check_hr(user)
+    text = (text or "").strip()
+    if len(text) < 2:
+        raise ActionError("invalid", "Xabar matnini yozing.")
+    if len(text) > 3500:
+        raise ActionError("invalid", "Xabar juda uzun (maks. 3500 belgi).")
+    names, label = await broadcast_recipients(target, branch_id)
+    if not names:
+        raise ActionError("invalid", "Bu guruhda foydalanuvchi topilmadi.")
+    notice_id = None
+    if trust:
+        notice_id = await q.create_trust_notice(text[:120], label, user["id"], _name(user))
+    return {"names": names, "label": label, "text": text, "notice_id": notice_id,
+            "count": len(names)}
+
+
+async def run_broadcast(bot, user, actor_tg, job):
+    """Xabarni yuboradi (ishonch xabari — «✅ Ko'rib chiqdim» tugmasi bilan) va
+    natijani HR ning o'z chatiga yozadi."""
+    body = esc(job["text"])
+    markup = kb.trust_ack_kb(job["notice_id"]) if job["notice_id"] else None
+    ok = 0
+    for tid, name in job["names"].items():
+        try:
+            sent = await bot.send_message(tid, body, reply_markup=markup)
+        except Exception:
+            continue
+        ok += 1
+        if job["notice_id"]:
+            try:
+                await q.add_trust_notice_read(job["notice_id"], tid, sent.message_id, name)
+            except Exception:
+                pass
+    if job["notice_id"]:
+        await q.set_trust_notice_total(job["notice_id"], ok)
+    await q.add_log(actor_tg, _name(user), "ishonch_xabari" if job["notice_id"] else "xabarnoma",
+                    f"{job['label']}: {ok} ta (ilova)")
+    await safe_send(
+        bot, actor_tg,
+        ("🔐 <b>Ishonch xabari yuborildi</b>" if job["notice_id"] else
+         "✅ <b>Xabarnoma yakunlandi</b>") +
+        f"\n\n🎯 Qabul qiluvchilar: <b>{esc(job['label'])}</b>\n"
+        f"✅ Yuborildi: <b>{ok}</b> ta\n❌ Yuborilmadi: <b>{job['count'] - ok}</b> ta")
+    return ok

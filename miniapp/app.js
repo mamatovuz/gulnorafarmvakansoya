@@ -46,8 +46,63 @@
       badFormat: "Bu formatdagi faylni o'qib bo'lmadi. JPG/PNG rasm yoki PDF yuboring (iPhone'da: «Eng mos» format).",
       chooseBranch: "Filialni tanlang", noVacancies: "Hozircha faol vakansiyalar yo'q.",
       applyFor: "Ariza topshirish",
-      tabPlans: "🛌 Dam olish", tabRequests: "📋 So'rovlar", tabEmployees: "👥 Xodimlar",
-      tabVacancy: "➕ Xodim kerak", tabFine: "💸 Jarima",
+      // Bosh sahifa
+      goodMorning: "Xayrli tong,", goodDay: "Xayrli kun,", goodEvening: "Xayrli kech,",
+      todayTitle: "Bugun nima qilish kerak", allGood: "Hammasi joyida ✨",
+      allGoodHint: "Hozircha sizni kutayotgan ish yo'q.", mySections: "Bo'limlarim",
+      todo_plans: "Dam olish rejasini tasdiqlang", todo_dayoff: "Dam olish kuni so'rovlari",
+      todo_probation: "Ishga kelganini tasdiqlang", todo_rate: "Bajarilgan ishni baholang",
+      todo_staff_regs: "Yangi xodim so'rovlari", todo_hr_requests: "Xodimlar murojaatlari",
+      todo_manager_requests: "Filial rahbarlari so'rovlari", todo_apps: "Yangi ish arizalari",
+      todo_prob_awaiting: "Ishga chiqishi kutilmoqda", todo_fines_pending: "Ijro kutayotgan jarimalar",
+      todo_tech_new: "Yangi texnik topshiriqlar", todo_tech_active: "Jarayondagi texnik ishlar",
+      todo_update: "Ma'lumotlaringizni yangilang", todo_draft_apply: "Arizani oxiriga yetkazing",
+      todo_draft_staff_reg: "Ro'yxatdan o'tishni tugating",
+      // Rahbar menyusi
+      mPlans: "Dam olish rejasi", mPlansHint: "Kim keladi, kim dam oladi",
+      mRequests: "So'rovlar", mRequestsHint: "Dam kuni almashtirish, ishga chiqish",
+      mTech: "Texnik nosozlik", mTechHint: "Buzilgan narsani xabar qiling",
+      mMyReq: "Mening so'rovlarim", mMyReqHint: "Holati va bajarilgan ishga baho",
+      mVacancy: "Xodim kerak", mVacancyHint: "HR dan yangi xodim so'rash",
+      mVacs: "Vakansiyalarim", mVacsHint: "Ochilgan e'lonlar, yopish",
+      mApps: "Arizalar", mAppsHint: "Filialga kelgan nomzodlar",
+      mEmployees: "Xodimlar", mEmployeesHint: "Filial jamoasi",
+      mFine: "Jarima", mFineHint: "Xodimga jarima yozish",
+      mMessage: "HR ga xabar", mMessageHint: "HR bo'limiga yozish",
+      changeBranch: "🔁 Boshqa filial",
+      // 🔧 Texnik nosozlik
+      techHint: "HR tasdiqlagach topshiriq texnik xodimga boradi. Holatini «Mening so'rovlarim» bo'limida kuzatasiz.",
+      techCategory: "Nima buzildi?", techPickCategory: "Avval nima buzilganini tanlang.",
+      techPriority: "Qanchalik shoshilinch?", techDeadline: "Qachongacha tuzatilsin?",
+      deadlineOwn: "Yoki o'zingiz yozing (15-dekabrgacha)",
+      techDetails: "Nima bo'ldi? (qisqacha)", techDetailsPh: "Masalan: kassa yonidagi konditsioner suv oqizyapti",
+      techPhotoLbl: "Rasm (ixtiyoriy, lekin juda foydali)", techPhoto: "📷 Rasm qo'shish", photoRemove: "O'chirish",
+      techSent: "Nosozlik HR ga yuborildi ✅",
+      // 📨 Mening so'rovlarim
+      kindTech: "Texnik nosozlik", kindVacancy: "Xodim kerak", noMyReq: "Siz hali so'rov yubormagansiz.",
+      noMyReqHint: "Nosozlik yoki yangi xodim kerak bo'lsa — shu yerdan yuboring.",
+      stage0: "HR ko'rib chiqmoqda", stage1: "Texnik xodimga yuborildi", stage2: "Ishlanmoqda",
+      stage3: "Bajarildi — baholang", stage4: "Baholandi", stageClosed: "Yopildi",
+      techBy: "Texnik", deadlineLbl: "Muddat", hrComment: "HR izohi", needed: "Kerak: {0} nafar",
+      rateTitle: "Ish qanday bajarildi?", ratePh: "Fikringiz (ixtiyoriy)", rateBtn: "⭐ Baholash",
+      ratePick: "Yulduzchani tanlang (1–5).", rated: "Rahmat! Baho qo'yildi ✅",
+      // 📢 Vakansiyalarim
+      noMyVac: "Sizning so'rovingiz bo'yicha ochilgan vakansiya yo'q.",
+      noMyVacHint: "«Xodim kerak» so'rovini HR qabul qilsa, vakansiya shu yerda chiqadi.",
+      finishVac: "✅ Xodim topildi — yopish", finishVacQ: "«{0}» vakansiyasi yopilsinmi? Kanaldagi e'lon «yakunlandi» deb belgilanadi.",
+      vacClosed: "Vakansiya yopildi ✅",
+      // 📥 Arizalar
+      appsNote: "Arizalarni HR ko'rib chiqadi — bu yerda filialingizga kim ariza berganini ko'rasiz.",
+      noApps: "Filialga hali ariza kelmagan.", stNew: "Yangi", stInterview: "Suhbat", stAccepted: "Qabul",
+      stRejected: "Rad",
+      // 💬 HR ga xabar
+      msgHint: "Xabaringiz HR bo'limiga filial nomi bilan boradi. Javob bot orqali keladi.",
+      msgLbl: "Xabaringiz", msgPh: "HR bo'limiga nima demoqchisiz?", msgSent: "Xabar HR ga yuborildi ✅",
+      // Xodim menyusi
+      eProfile: "Profilim", eProfileHint: "Shaxsiy ma'lumotlarim", eFines: "Jarimalarim",
+      eFinesHint: "Shu va o'tgan oy", eRequests: "So'rovlarim", eRequestsHint: "Yuborganlarim holati",
+      eHr: "HR ga murojaat", eHrHint: "Ish vaqti, maosh, filial, boshqa", eDayoff: "Dam olish kuni",
+      eDayoffHint: "Dam olish kunini almashtirish",
       today: "Bugun", tomorrow: "Ertaga", confirmed: "Tasdiqlangan", pending: "Tasdiqlanmagan",
       locked: "Yopilgan", comes: "keladi", notComes: "kelmaydi", restDay: "Doimiy dam kuni: {0}",
       tapToToggle: "Xodimni bosing: 🟢 keladi ⇄ 🔴 kelmaydi", confirmPlan: "Rejani tasdiqlash",
@@ -60,14 +115,12 @@
       position: "Lavozim", count: "Nechta xodim kerak", gender: "Kim kerak", shift: "Smena",
       experience: "Tajriba", details: "Qo'shimcha izoh (ixtiyoriy)", sendToHr: "HR ga yuborish",
       vacancySent: "So'rov HR ga yuborildi ✅",
-      employee: "Xodim", amount: "Summa (so'm)", reason: "Sabab", fineQ: "{0} ga {1} so'm jarima yozilsinmi?",
-      fineSent: "Jarima yozildi ✅", pickEmployee: "Xodimni tanlang",
+      fineEmployee: "Xodim", amount: "Summa (so'm)", reason: "Sabab", fineQ: "{0} ga {1} so'm jarima yozilsinmi?",
+      fineSent: "Jarima yozildi ✅", pickEmployee: "Xodimni tanlang", fineBtn: "💸 Jarima yozish",
       approved: "Tasdiqlandi ✅", rejected: "Rad etildi", marked: "Belgilandi",
       error: "Xatolik yuz berdi", netError: "Internet aloqasini tekshiring",
       forbidden: "Bu bo'limga ruxsat yo'q",
       employee: "Mening kabinetim", employeeHint: "Profil, jarimalar, so'rovlar, HR ga murojaat",
-      tabProfile: "👤 Profil", tabMyFines: "💸 Jarimalar", tabMyRequests: "📋 So'rovlarim",
-      tabHrRequest: "📩 HR ga murojaat", tabDayoff: "🔄 Dam olish kuni",
       noFines: "Jarima yo'q 🎉", thisMonth: "Shu oy", prevMonth: "O'tgan oy",
       reqHours: "Ish vaqtini o'zgartirish", reqRaise: "Maosh oshirish", reqTransfer: "Boshqa filialga ko'chish",
       reqOther: "Boshqa masalada", reqHoursQ: "Qaysi vaqtda ishlamoqchisiz? (masalan 09:00 - 18:00)",
@@ -99,8 +152,55 @@
       badFormat: "Не удалось прочитать файл. Отправьте фото JPG/PNG или PDF (на iPhone: формат «Наиболее совместимый»).",
       chooseBranch: "Выберите филиал", noVacancies: "Открытых вакансий пока нет.",
       applyFor: "Подать заявку",
-      tabPlans: "🛌 Выходные", tabRequests: "📋 Запросы", tabEmployees: "👥 Сотрудники",
-      tabVacancy: "➕ Нужен сотрудник", tabFine: "💸 Штраф",
+      goodMorning: "Доброе утро,", goodDay: "Добрый день,", goodEvening: "Добрый вечер,",
+      todayTitle: "Что нужно сделать сегодня", allGood: "Всё в порядке ✨",
+      allGoodHint: "Сейчас вас ничего не ждёт.", mySections: "Мои разделы",
+      todo_plans: "Подтвердите план выходных", todo_dayoff: "Запросы на смену выходного",
+      todo_probation: "Подтвердите выход на работу", todo_rate: "Оцените выполненную работу",
+      todo_staff_regs: "Новые заявки сотрудников", todo_hr_requests: "Обращения сотрудников",
+      todo_manager_requests: "Запросы руководителей филиалов", todo_apps: "Новые анкеты",
+      todo_prob_awaiting: "Ожидается выход на работу", todo_fines_pending: "Штрафы ждут исполнения",
+      todo_tech_new: "Новые технические задачи", todo_tech_active: "Технические работы в процессе",
+      todo_update: "Обновите свои данные", todo_draft_apply: "Завершите анкету",
+      todo_draft_staff_reg: "Завершите регистрацию",
+      mPlans: "План выходных", mPlansHint: "Кто выходит, кто отдыхает",
+      mRequests: "Запросы", mRequestsHint: "Смена выходного, выход на работу",
+      mTech: "Техническая неисправность", mTechHint: "Сообщите, что сломалось",
+      mMyReq: "Мои запросы", mMyReqHint: "Статус и оценка работы",
+      mVacancy: "Нужен сотрудник", mVacancyHint: "Запросить сотрудника у HR",
+      mVacs: "Мои вакансии", mVacsHint: "Открытые объявления, закрытие",
+      mApps: "Анкеты", mAppsHint: "Кандидаты в филиал",
+      mEmployees: "Сотрудники", mEmployeesHint: "Команда филиала",
+      mFine: "Штраф", mFineHint: "Оштрафовать сотрудника",
+      mMessage: "Сообщение в HR", mMessageHint: "Написать в отдел HR",
+      changeBranch: "🔁 Другой филиал",
+      techHint: "После подтверждения HR задача уйдёт техническому сотруднику. Статус — в разделе «Мои запросы».",
+      techCategory: "Что сломалось?", techPickCategory: "Сначала выберите, что сломалось.",
+      techPriority: "Насколько срочно?", techDeadline: "К какому сроку исправить?",
+      deadlineOwn: "Или свой срок (до 15 декабря)",
+      techDetails: "Что случилось? (кратко)", techDetailsPh: "Например: кондиционер у кассы протекает",
+      techPhotoLbl: "Фото (необязательно, но очень полезно)", techPhoto: "📷 Добавить фото", photoRemove: "Удалить",
+      techSent: "Неисправность отправлена в HR ✅",
+      kindTech: "Техническая неисправность", kindVacancy: "Нужен сотрудник", noMyReq: "Вы ещё не отправляли запросов.",
+      noMyReqHint: "Если что-то сломалось или нужен сотрудник — отправьте отсюда.",
+      stage0: "HR рассматривает", stage1: "Отправлено технику", stage2: "В работе",
+      stage3: "Выполнено — оцените", stage4: "Оценено", stageClosed: "Закрыт",
+      techBy: "Техник", deadlineLbl: "Срок", hrComment: "Комментарий HR", needed: "Нужно: {0} чел.",
+      rateTitle: "Как выполнена работа?", ratePh: "Ваш отзыв (необязательно)", rateBtn: "⭐ Оценить",
+      ratePick: "Выберите звёзды (1–5).", rated: "Спасибо! Оценка поставлена ✅",
+      noMyVac: "По вашим запросам вакансий нет.",
+      noMyVacHint: "Когда HR примет запрос «Нужен сотрудник», вакансия появится здесь.",
+      finishVac: "✅ Сотрудник найден — закрыть", finishVacQ: "Закрыть вакансию «{0}»? Объявление в канале будет отмечено как закрытое.",
+      vacClosed: "Вакансия закрыта ✅",
+      appsNote: "Анкеты рассматривает HR — здесь вы видите, кто подал заявку в ваш филиал.",
+      noApps: "В филиал ещё не поступали анкеты.", stNew: "Новые", stInterview: "Собесед.", stAccepted: "Приняты",
+      stRejected: "Отказ",
+      msgHint: "Сообщение уйдёт в HR с названием филиала. Ответ придёт в бот.",
+      msgLbl: "Ваше сообщение", msgPh: "Что вы хотите сообщить HR?", msgSent: "Сообщение отправлено в HR ✅",
+      eProfile: "Мой профиль", eProfileHint: "Мои личные данные", eFines: "Мои штрафы",
+      eFinesHint: "Этот и прошлый месяц", eRequests: "Мои запросы", eRequestsHint: "Статус отправленных",
+      eHr: "Обращение в HR", eHrHint: "Время, зарплата, филиал, другое", eDayoff: "Выходной день",
+      eDayoffHint: "Сменить выходной день",
       today: "Сегодня", tomorrow: "Завтра", confirmed: "Подтверждено", pending: "Не подтверждено",
       locked: "Закрыто", comes: "придёт", notComes: "не придёт", restDay: "Постоянный выходной: {0}",
       tapToToggle: "Нажмите на сотрудника: 🟢 придёт ⇄ 🔴 не придёт", confirmPlan: "Подтвердить план",
@@ -113,14 +213,12 @@
       position: "Должность", count: "Сколько сотрудников нужно", gender: "Кто нужен", shift: "Смена",
       experience: "Опыт", details: "Комментарий (необязательно)", sendToHr: "Отправить в HR",
       vacancySent: "Запрос отправлен в HR ✅",
-      employee: "Сотрудник", amount: "Сумма (сум)", reason: "Причина", fineQ: "Оштрафовать {0} на {1} сум?",
-      fineSent: "Штраф записан ✅", pickEmployee: "Выберите сотрудника",
+      fineEmployee: "Сотрудник", amount: "Сумма (сум)", reason: "Причина", fineQ: "Оштрафовать {0} на {1} сум?",
+      fineSent: "Штраф записан ✅", pickEmployee: "Выберите сотрудника", fineBtn: "💸 Выписать штраф",
       approved: "Подтверждено ✅", rejected: "Отклонено", marked: "Отмечено",
       error: "Произошла ошибка", netError: "Проверьте подключение к интернету",
       forbidden: "Нет доступа к этому разделу",
       employee: "Мой кабинет", employeeHint: "Профиль, штрафы, запросы, обращение в HR",
-      tabProfile: "👤 Профиль", tabMyFines: "💸 Штрафы", tabMyRequests: "📋 Мои запросы",
-      tabHrRequest: "📩 Обращение в HR", tabDayoff: "🔄 Выходной день",
       noFines: "Штрафов нет 🎉", thisMonth: "Этот месяц", prevMonth: "Прошлый месяц",
       reqHours: "Смена рабочего времени", reqRaise: "Повышение зарплаты", reqTransfer: "Перевод в другой филиал",
       reqOther: "Другой вопрос", reqHoursQ: "В какое время хотите работать? (например 09:00 - 18:00)",
@@ -270,8 +368,8 @@
       if (!parts.length) return await renderHome();
       if (parts[0] === "form") return await renderForm(parts[1], parts[2]);
       if (parts[0] === "vacancies") return await renderVacancies();
-      if (parts[0] === "manager") return await renderManager(parts[1] || "plans");
-      if (parts[0] === "employee") return await renderEmployee(parts[1] || "profile");
+      if (parts[0] === "manager") return await renderManager(parts[1]);
+      if (parts[0] === "employee") return await renderEmployee(parts[1]);
       // 3-bosqich panellari (miniapp/panels.js): #/hr, #/finance, #/director ...
       const panel = window.GFPanels && window.GFPanels.routes[parts[0]];
       if (panel) { if (!ME) await loadMe(); return await panel(parts.slice(1)); }
@@ -304,44 +402,159 @@
     return ME;
   }
 
-  function sectionRow(icon, title, hint, hash, badge) {
-    return h("button", { class: "row", type: "button", onclick: () => go(hash) },
-      h("span", { class: "ico", "aria-hidden": "true" }, icon),
-      h("span", { class: "body" }, h("div", { class: "title" }, title),
-        hint ? h("div", { class: "meta" }, hint) : null),
-      badge || null,
-      h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+  // ---------------- DIZAYN BLOKLARI (panels.js ham ishlatadi) ----------------
+  const TONES = 8;
+  const join = (...parts) => parts.filter((x) => x !== null && x !== undefined && x !== "").join(" · ");
+  /** "📊 Umumiy" -> ["📊", "Umumiy"]; boshida emoji bo'lmasa — ["", matn]. */
+  function splitIcon(label) {
+    const s = String(label || "");
+    const m = /^(\S+)\s+(.+)$/.exec(s);
+    if (m && !/[\p{L}\p{N}]/u.test(m[1])) return [m[1], m[2]];
+    return ["", s];
+  }
+  /** Bo'lim plitkalari. items: [{icon, title, hint, count, note, href | onclick, tone}].
+   *  Toq sonli bo'lsa oxirgisi to'liq kenglikda — panjara chiroyli yopiladi. */
+  function tiles(items) {
+    const list = items.filter(Boolean);
+    return h("div", { class: "tiles" }, ...list.map((it, i) => {
+      const wide = it.wide || (list.length % 2 === 1 && i === list.length - 1);
+      const tone = (it.tone !== undefined && it.tone !== null ? it.tone : i) % TONES + 1;
+      const n = Number(it.count) || 0;
+      const hasNote = !n && it.note !== undefined && it.note !== null && it.note !== "";
+      return h("button", { class: `tile tone-${tone}` + (wide ? " wide" : ""), type: "button",
+                           "aria-label": n ? `${it.title}: ${n}` : it.title,
+                           onclick: it.onclick || (() => go(it.href)) },
+        h("span", { class: "ic", "aria-hidden": "true" }, it.icon || "•"),
+        h("span", { class: "tx" }, h("span", { class: "tt" }, it.title),
+          it.hint ? h("span", { class: "th" }, it.hint) : null),
+        n ? h("span", { class: "cnt" }, n > 99 ? "99+" : String(n)) : null,
+        hasNote ? h("span", { class: "note" }, String(it.note)) : null);
+    }));
+  }
+  /** Ichki sahifa sarlavhasi: ‹ orqaga · ikon · nom · qisqa izoh. Telegram BackButton ham ulanadi. */
+  function pageHead(back, icon, title, sub) {
+    setBack(back);
+    return h("div", { class: "phead" },
+      back ? h("button", { class: "back-btn", type: "button", "aria-label": t("back"), onclick: () => go(back) }, "‹") : null,
+      icon ? h("span", { class: "phead-ic", "aria-hidden": "true" }, icon) : null,
+      h("div", { class: "phead-tx" }, h("h1", null, title || ""), sub ? h("div", { class: "sub" }, sub) : null));
+  }
+  function emptyState(icon, text, hint) {
+    return h("div", { class: "empty" }, h("span", { class: "big", "aria-hidden": "true" }, icon || "🗂"),
+      h("div", { class: "empty-t" }, text), hint ? h("div", { class: "empty-h" }, hint) : null);
+  }
+  function hintBox(text, icon) {
+    return h("div", { class: "page-hint" }, h("span", { "aria-hidden": "true" }, icon || "💡"), h("span", null, text));
+  }
+  /** Sarlavhali guruh (label emas: ichidagi tugmalarga bosish o'tib ketmasin). */
+  function group(label, ...controls) {
+    return h("div", { class: "grp" }, h("div", { class: "grp-label" }, label), ...controls);
+  }
+  /** Bitta tanlovli chiplar. options: [[value, label]]. */
+  function chips(options, current, onPick) {
+    const btns = [];
+    for (const [value, label] of options) {
+      const on = current !== null && current !== undefined && String(value) === String(current);
+      const b = h("button", { class: "chip-opt" + (on ? " selected" : ""), type: "button", role: "radio",
+                              "aria-checked": on ? "true" : "false" }, label);
+      b.addEventListener("click", () => {
+        btns.forEach((x) => { x.classList.toggle("selected", x === b); x.setAttribute("aria-checked", x === b ? "true" : "false"); });
+        haptic("light");
+        onPick(value);
+      });
+      btns.push(b);
+    }
+    return h("div", { class: "chips-pick", role: "radiogroup" }, ...btns);
+  }
+  /** Yoqish/o'chirish kaliti. {el, input} qaytaradi. */
+  function toggleSwitch(label, hint, checked) {
+    const input = h("input", { type: "checkbox", role: "switch" });
+    input.checked = !!checked;
+    const el = h("label", { class: "switch" },
+      h("span", { class: "sw-tx" }, h("span", null, label), hint ? h("span", { class: "sw-h" }, hint) : null), input);
+    return { el, input };
+  }
+  /** Matn maydoni + belgi hisoblagichi. */
+  function textArea(max, placeholder) {
+    const ta = h("textarea", { class: "field", maxlength: max, placeholder });
+    const counter = h("div", { class: "counter" }, `0 / ${max}`);
+    ta.addEventListener("input", () => { counter.textContent = `${ta.value.length} / ${max}`; });
+    const reset = () => { ta.value = ""; counter.textContent = `0 / ${max}`; };
+    return { ta, counter, reset };
+  }
+
+  // ---------------- BOSH SAHIFA ----------------
+  const TODO_ICONS = {
+    plans: "🛌", dayoff: "🔄", probation: "🧪", rate: "⭐", staff_regs: "🧾", hr_requests: "📨",
+    manager_requests: "🏢", apps: "📥", prob_awaiting: "⏳", fines_pending: "💸", tech_new: "🆕",
+    tech_active: "🔧", update: "🔄", draft_apply: "📝", draft_staff_reg: "🪪",
+  };
+  const initials = (name) => (name || "GF").split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((w) => Array.from(w)[0]).join("").toUpperCase();
+  function greeting() {
+    const hour = new Date(Date.now() + 5 * 3600 * 1000).getUTCHours();   // Toshkent vaqti
+    return hour < 11 ? t("goodMorning") : hour < 18 ? t("goodDay") : t("goodEvening");
   }
 
   async function renderHome() {
     setBack(null);
     loadingView(3);
-    await loadMe();
+    // Hisoblagichlar muhim emas — xato bo'lsa bosh sahifa baribir ochiladi
+    const [, badges] = await Promise.all([loadMe(), api("GET", "/badges").catch(() => ({}))]);
     const d = ME.drafts || {};
-    const draftBadge = (f) => (d[f] ? h("span", { class: "badge warn" }, t("draft", d[f].done, d[f].total)) : null);
-    const rows = [];
     const s = new Set(ME.sections);
-    if (s.has("staff_update")) {
-      rows.push(sectionRow("🔄", t("staffUpdate"), ME.position || t("staffUpdateHint"),
-        "#/form/staff_update", ME.needs_update ? h("span", { class: "badge off" }, "!") : draftBadge("staff_update")));
-    }
-    if (s.has("employee")) rows.push(sectionRow("👤", t("employee"), t("employeeHint"), "#/employee"));
-    if (s.has("manager")) rows.push(sectionRow("🏢", t("manager"), t("managerHint"), "#/manager"));
     const meta = (window.GFPanels && window.GFPanels.meta) || {};
+    const total = (name) => (badges[name] && badges[name].total) || 0;
+    const draftHint = (f, fallback) => (d[f] ? t("draft", d[f].done, d[f].total) : fallback);
+
+    // Bo'limlar: avval ish panellari, keyin shaxsiy kabinet va anketalar
+    const items = [];
+    if (s.has("manager")) items.push({ icon: "🏢", title: t("manager"), hint: t("managerHint"), href: "#/manager", count: total("manager") });
     for (const name of ME.sections) {
       const m = meta[name];
-      if (m) rows.push(sectionRow(m.icon, m.title[LANG] || m.title.uz, (m.hint || {})[LANG] || (m.hint || {}).uz, "#/" + name));
+      if (m) items.push({ icon: m.icon, title: m.title[LANG] || m.title.uz, hint: (m.hint || {})[LANG] || (m.hint || {}).uz,
+                          href: "#/" + name, count: total(name) });
     }
-    if (s.has("apply")) rows.push(sectionRow("📝", t("apply"), t("applyHint"), "#/form/apply", draftBadge("apply")));
-    if (s.has("staff_reg")) rows.push(sectionRow("🏢", t("staffReg"), t("staffRegHint"), "#/form/staff_reg", draftBadge("staff_reg")));
-    rows.push(sectionRow("💼", t("vacancies"), t("vacanciesHint"), "#/vacancies"));
-    const sub = [ME.role_title, ME.branch].filter(Boolean).join(" · ");
+    if (s.has("employee")) items.push({ icon: "👤", title: t("employee"), hint: t("employeeHint"), href: "#/employee" });
+    if (s.has("staff_update")) {
+      items.push({ icon: "🔄", title: t("staffUpdate"), hint: draftHint("staff_update", t("staffUpdateHint")),
+                   href: "#/form/staff_update", count: ME.needs_update ? 1 : 0 });
+    }
+    if (s.has("apply")) items.push({ icon: "📝", title: t("apply"), hint: draftHint("apply", t("applyHint")), href: "#/form/apply" });
+    if (s.has("staff_reg")) items.push({ icon: "🪪", title: t("staffReg"), hint: draftHint("staff_reg", t("staffRegHint")), href: "#/form/staff_reg" });
+    items.push({ icon: "💼", title: t("vacancies"), hint: t("vacanciesHint"), href: "#/vacancies" });
+
+    // «Bugun nima qilish kerak» — barcha bo'limlardagi kutayotgan ishlar bitta ro'yxatda
+    const todo = [];
+    if (ME.needs_update) todo.push({ key: "update", count: "!", href: "#/form/staff_update" });
+    for (const sec of Object.values(badges)) todo.push(...(sec.items || []));
+    for (const f of ["apply", "staff_reg"]) {
+      if (d[f] && s.has(f)) todo.push({ key: "draft_" + f, count: `${d[f].done}/${d[f].total}`, href: `#/form/${f}` });
+    }
+    let todoBlock = [];
+    if (todo.length) {
+      todoBlock = [h("h2", null, t("todayTitle")), h("div", { class: "list todo" }, ...todo.map((it) =>
+        h("button", { class: "row", type: "button", onclick: () => go(it.href) },
+          h("span", { class: "ico", "aria-hidden": "true" }, TODO_ICONS[it.key] || "📌"),
+          h("span", { class: "body" }, h("div", { class: "title" }, t("todo_" + it.key))),
+          h("span", { class: "count" }, String(it.count)),
+          h("span", { class: "chev", "aria-hidden": "true" }, "›"))))];
+    } else if (Object.keys(badges).length) {
+      todoBlock = [h("div", { class: "allgood" }, h("span", { class: "big", "aria-hidden": "true" }, "☕"),
+        h("div", null, h("b", null, t("allGood")), h("div", { class: "meta" }, t("allGoodHint"))))];
+    }
+
+    const chipsRow = [ME.role_title, ME.branch].filter(Boolean);
     mount(
-      h("div", { class: "top" }, h("div", { class: "mark", "aria-hidden": "true" }, "✚"),
-        h("div", null, h("h1", null, ME.name || "Gulnora Farm"), h("div", { class: "sub" }, sub))),
-      ME.needs_update ? h("div", { class: "notice" }, t("needUpdate")) : null,
-      h("h2", null, t("sections")),
-      h("div", { class: "list" }, ...rows));
+      h("section", { class: "hero" },
+        h("div", { class: "hero-row" },
+          h("div", { class: "avatar", "aria-hidden": "true" }, initials(ME.name)),
+          h("div", null, h("div", { class: "hello" }, greeting()), h("h1", null, ME.name || "Gulnora Farm"))),
+        chipsRow.length ? h("div", { class: "hero-chips" }, ...chipsRow.map((x) => h("span", { class: "chip" }, x))) : null),
+      ME.needs_update ? h("div", { class: "notice", style: "margin-top:14px" }, t("needUpdate")) : null,
+      ...todoBlock,
+      h("h2", null, t("mySections")),
+      tiles(items));
   }
 
   // ---------------- ANKETA ----------------
@@ -633,8 +846,8 @@
     if (!ME) await loadMe();
     const list = await api("GET", "/vacancies");
     const canApply = ME.sections.includes("apply");
-    if (!list.length) return mount(h("h2", null, t("vacancies")), h("div", { class: "empty" }, t("noVacancies")));
-    mount(h("h2", null, t("vacancies")), ...list.map((v) => h("div", { class: "req" },
+    if (!list.length) return mount(pageHead("#/", "💼", t("vacancies"), t("vacanciesHint")), emptyState("💼", t("noVacancies")));
+    mount(pageHead("#/", "💼", t("vacancies"), t("vacanciesHint")), ...list.map((v) => h("div", { class: "req" },
       h("div", { class: "title" }, v.title),
       h("div", { class: "meta" }, [v.branch, v.salary, v.work_time].filter(Boolean).join(" · ")),
       v.requirements ? h("div", { class: "meta" }, v.requirements) : null,
@@ -648,45 +861,62 @@
   }
 
   // ---------------- FILIAL RAHBARI PANELI ----------------
+  // [kalit, ikon, nom, izoh] — rahbar menyusidagi plitkalar tartibi
+  const MGR_MENU = [
+    ["plans", "🛌", "mPlans", "mPlansHint"], ["requests", "📋", "mRequests", "mRequestsHint"],
+    ["tech", "🔧", "mTech", "mTechHint"], ["myreq", "📨", "mMyReq", "mMyReqHint"],
+    ["vacancy", "➕", "mVacancy", "mVacancyHint"], ["vacancies", "📢", "mVacs", "mVacsHint"],
+    ["apps", "📥", "mApps", "mAppsHint"], ["employees", "👥", "mEmployees", "mEmployeesHint"],
+    ["fine", "💸", "mFine", "mFineHint"], ["message", "💬", "mMessage", "mMessageHint"],
+  ];
+
   async function renderManager(tab) {
     setBack("#/");
     loadingView(4);
     if (!ME) await loadMe();
-    // Tablar orasida o'tishda bosh ma'lumot 20 soniya keshdan olinadi
+    // Bo'limlar orasida o'tishda bosh ma'lumot 20 soniya keshdan olinadi
     const fresh = MGR.home && MGR.homeAt > Date.now() - 20000 && MGR.homeBid === MGR.branchId;
     const home = fresh ? MGR.home : await api("GET", "/manager" + qs());
     MGR.homeAt = fresh ? MGR.homeAt : Date.now();
     MGR.homeBid = MGR.branchId;
     if (!home.branch) {
       // Admin: avval filial tanlanadi
-      return mount(h("h2", null, t("chooseBranch")), h("div", { class: "list" },
-        ...home.branches.map((b) => h("button", { class: "row plain", type: "button",
-          onclick: () => { MGR.branchId = b.id; render(); } }, h("span", { class: "body" }, b.name),
-          h("span", { class: "chev" }, "›")))));
+      return mount(pageHead("#/", "🏢", t("chooseBranch"), t("manager")), h("div", { class: "list" },
+        ...home.branches.map((b) => h("button", { class: "row", type: "button",
+          onclick: () => { MGR.branchId = b.id; render(); } },
+          h("span", { class: "ico", "aria-hidden": "true" }, "🏢"), h("span", { class: "body" }, h("div", { class: "title" }, b.name)),
+          h("span", { class: "chev", "aria-hidden": "true" }, "›")))));
     }
     MGR.home = home;
     const c = home.counts;
-    const tabs = [["plans", t("tabPlans"), c.plans_pending], ["requests", t("tabRequests"), c.dayoff_requests + c.probations],
-      ["employees", t("tabEmployees"), c.employees], ["vacancy", t("tabVacancy")], ["fine", t("tabFine")]];
-    const head = [
-      h("div", { class: "top" }, h("div", { class: "mark", "aria-hidden": "true" }, "🏢"),
-        h("div", null, h("h1", null, home.branch.name || t("manager")), h("div", { class: "sub" }, t("manager")))),
-      h("div", { class: "tabs", role: "tablist" }, ...tabs.map(([key, label, n]) =>
-        h("button", { class: "tab" + (key === tab ? " active" : ""), type: "button", role: "tab",
-                      "aria-selected": key === tab ? "true" : "false", onclick: () => go(`#/manager/${key}`) },
-          label, n ? h("span", { class: "n" }, String(n)) : null))),
-    ];
+    const entry = MGR_MENU.find(([key]) => key === tab);
+    if (!entry) {
+      const badges = await api("GET", "/badges").catch(() => ({}));
+      const rate = ((badges.manager || {}).items || []).find((i) => i.key === "rate");
+      const counts = { plans: c.plans_pending, requests: (c.dayoff_requests || 0) + (c.probations || 0),
+                       myreq: rate ? rate.count : 0 };
+      const isAdmin = ME.role === "admin";
+      mount(pageHead("#/", "🏢", home.branch.name || t("manager"), t("manager")),
+        isAdmin ? h("button", { class: "link-btn small", type: "button",
+          onclick: () => { MGR.branchId = null; MGR.home = null; render(); } }, t("changeBranch")) : null,
+        tiles(MGR_MENU.map(([key, icon, title, hint]) => ({
+          icon, title: t(title), hint: t(hint), href: `#/manager/${key}`, count: counts[key],
+          note: key === "employees" ? c.employees : null }))));
+      return;
+    }
+    const [key, icon, title, hint] = entry;
     const content = h("div");
-    mount(...head, content);
-    const views = { plans: viewPlans, requests: viewRequests, employees: viewEmployees,
-                    vacancy: viewVacancy, fine: viewFine };
-    await (views[tab] || viewPlans)(content);
+    mount(pageHead("#/manager", icon, t(title), join(home.branch.name, t(hint))), content);
+    const views = { plans: viewPlans, requests: viewRequests, employees: viewEmployees, vacancy: viewVacancy,
+                    fine: viewFine, tech: viewTech, myreq: viewMyReq, vacancies: viewMyVacancies,
+                    apps: viewBranchApps, message: viewMessage };
+    await views[key](content);
   }
 
   async function viewPlans(box, plans) {
     plans = plans || await api("GET", "/manager/plans" + qs());
     box.replaceChildren();
-    if (!plans.length) return box.append(h("div", { class: "empty" }, t("noPlans")));
+    if (!plans.length) return box.append(emptyState("🛌", t("noPlans")));
     box.append(h("p", { class: "hint" }, t("tapToToggle")));
     const todayIso = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
     for (const p of plans) {
@@ -734,7 +964,7 @@
     const [reqs, probs] = await Promise.all([
       api("GET", "/manager/dayoff-requests" + qs()), api("GET", "/manager/probations" + qs())]);
     box.replaceChildren();
-    if (!reqs.length && !probs.length) return box.append(h("div", { class: "empty" }, t("noRequests")));
+    if (!reqs.length && !probs.length) return box.append(emptyState("✅", t("noRequests")));
     const card = (title, meta, actions) => h("div", { class: "req" }, h("div", { class: "title" }, title),
       h("div", { class: "meta" }, meta), h("div", { class: "card-actions" }, ...actions));
     const act = (label, cls, fn) => h("button", { class: "btn " + cls, type: "button", onclick: async (ev) => {
@@ -766,7 +996,7 @@
   async function viewEmployees(box) {
     const list = await loadEmployees();
     box.replaceChildren();
-    if (!list.length) return box.append(h("div", { class: "empty" }, t("noEmployees")));
+    if (!list.length) return box.append(emptyState("👥", t("noEmployees")));
     box.append(h("div", { class: "list" }, ...list.map((e) => h("button", { class: "row", type: "button",
       onclick: () => { MGR.finePick = e.user_id; go("#/manager/fine"); } },
       h("span", { class: "ico", "aria-hidden": "true" }, "👤"),
@@ -810,12 +1040,12 @@
   async function viewFine(box) {
     const list = MGR.employees || await loadEmployees();
     box.replaceChildren();
-    if (!list.length) return box.append(h("div", { class: "empty" }, t("noEmployees")));
+    if (!list.length) return box.append(emptyState("👥", t("noEmployees")));
     const emp = select([["", t("pickEmployee")], ...list.map((e) => [e.user_id, `${e.full_name} — ${e.position || ""}`])], MGR.finePick || "");
     const amount = h("input", { class: "field", inputmode: "numeric", placeholder: "100 000", maxlength: 15 });
     const reason = h("textarea", { class: "field", maxlength: 500 });
-    box.append(labeled(t("employee"), emp), labeled(t("amount"), amount), labeled(t("reason"), reason));
-    setMain(t("tabFine").replace(/^\S+\s/, ""), async () => {
+    box.append(labeled(t("fineEmployee"), emp), labeled(t("amount"), amount), labeled(t("reason"), reason));
+    setMain(t("fineBtn"), async () => {
       const chosen = list.find((e) => String(e.user_id) === emp.value);
       if (!chosen) return toast(t("pickEmployee"), true);
       if (!(await ask(t("fineQ", chosen.full_name, amount.value)))) return;
@@ -823,6 +1053,182 @@
         await api("POST", "/manager/fines" + qs(), { user_id: chosen.user_id, amount: amount.value, reason: reason.value });
         toast(t("fineSent"));
         amount.value = ""; reason.value = ""; MGR.finePick = null;
+      } catch (e) { toast(e.message, true); }
+    });
+  }
+
+  // ---------- 🔧 Texnik nosozlik (bot «🔧 Texnik nosozlik» bilan bir xil servis) ----------
+  async function viewTech(box) {
+    const o = await api("GET", "/manager/tech-options");
+    box.replaceChildren();
+    const st = { category: null, priority: "normal", deadline: o.deadlines[1] || o.deadlines[0], photo: null };
+    const own = h("input", { class: "field", maxlength: 100, placeholder: t("deadlineOwn"), style: "margin-top:8px" });
+    const dl = chips(o.deadlines.map((x) => [x, x]), st.deadline, (v) => { st.deadline = v; own.value = ""; });
+    own.addEventListener("input", () => {
+      // O'zi yozsa — tanlangan chip o'chadi (qaysi muddat ketishi aniq ko'rinsin)
+      if (own.value.trim()) dl.querySelectorAll(".chip-opt").forEach((b) => b.classList.remove("selected"));
+    });
+    const details = textArea(2000, t("techDetailsPh"));
+    const photoBox = h("div");
+    const drawPhoto = () => {
+      photoBox.replaceChildren();
+      if (st.photo) {
+        return photoBox.append(h("div", { class: "photo-preview" }, h("img", { src: st.photo.url, alt: "" }),
+          h("button", { class: "remove", type: "button", onclick: () => {
+            URL.revokeObjectURL(st.photo.url); st.photo = null; drawPhoto();
+          } }, "✕ " + t("photoRemove"))));
+      }
+      const input = h("input", { type: "file", accept: "image/*" });
+      const label = h("div", null, t("techPhoto"));
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        label.textContent = t("uploading");
+        try {
+          const blob = await compressImage(file, 1600, 0.85);
+          if (blob.size > MAX_BYTES) throw new Error(t("tooBig"));
+          st.photo = { data: await toBase64(blob), url: URL.createObjectURL(blob) };
+          drawPhoto();
+        } catch (e) {
+          label.textContent = t("techPhoto");
+          toast(e && e.message === t("tooBig") ? e.message : t("badFormat"), true);
+        }
+      });
+      photoBox.append(h("label", { class: "upload small" }, h("span", { class: "big", "aria-hidden": "true" }, "📷"), label, input));
+    };
+    drawPhoto();
+    box.append(hintBox(t("techHint")),
+      group(t("techCategory"), chips(o.categories.map((x) => [x, x]), null, (v) => { st.category = v; })),
+      group(t("techPriority"), chips(o.priorities.map((p) => [p.value, p.label]), st.priority, (v) => { st.priority = v; })),
+      group(t("techDeadline"), dl, own),
+      group(t("techDetails"), details.ta, details.counter),
+      group(t("techPhotoLbl"), photoBox));
+    setMain(t("sendToHr"), async () => {
+      if (!st.category) return toast(t("techPickCategory"), true);
+      try {
+        await api("POST", "/manager/tech-issue", {
+          details: details.ta.value, category: st.category, priority: st.priority,
+          deadline: own.value.trim() || st.deadline || "", photo: st.photo ? st.photo.data : null });
+        if (st.photo) URL.revokeObjectURL(st.photo.url);
+        toast(t("techSent"));
+        go("#/manager/myreq");
+      } catch (e) { toast(e.message, true); }
+    });
+  }
+
+  // ---------- 📨 Mening so'rovlarim: bosqichlar + baholash ----------
+  const TECH_STAGE = { pending_hr: 0, assigned: 1, accepted: 1, tomorrow: 1, in_progress: 2, done: 3, rated: 4 };
+  function stepper(stage, total) {
+    return h("div", { class: "stepper", role: "progressbar", "aria-valuenow": stage + 1, "aria-valuemin": 1, "aria-valuemax": total },
+      ...Array.from({ length: total }, (_, i) => h("i", { class: i <= stage ? "on" : null })));
+  }
+  function ratePicker(tid, onDone) {
+    let stars = 0;
+    const btns = [1, 2, 3, 4, 5].map((n) => h("button", { class: "star", type: "button", "aria-label": `${n} ⭐`,
+      onclick: () => { stars = n; btns.forEach((b, i) => b.classList.toggle("on", i < n)); haptic("light"); } }, "★"));
+    const review = h("textarea", { class: "field", maxlength: 1000, placeholder: t("ratePh") });
+    const send = h("button", { class: "btn", type: "button", onclick: async (ev) => {
+      const el = ev.currentTarget;
+      if (!stars) return toast(t("ratePick"), true);
+      el.disabled = true;
+      try {
+        await api("POST", `/tech/tasks/${tid}/rate`, { stars, review: review.value.trim() || null });
+        toast(t("rated"));
+        onDone();
+      } catch (e) { toast(e.message, true); el.disabled = false; }
+    } }, t("rateBtn"));
+    return h("div", { class: "rate-box" }, h("div", { class: "rate-t" }, t("rateTitle")),
+      h("div", { class: "star-pick" }, ...btns), review, send);
+  }
+  function myReqCard(r, refresh) {
+    const tech = r.kind === "technical";
+    const closed = r.status === "closed" || r.task_status === "closed";
+    const stage = tech && !closed ? (TECH_STAGE[r.task_status] ?? 0) : -1;
+    const badgeText = closed ? t("stageClosed") : tech ? t("stage" + stage) : r.status_label;
+    const badgeCls = closed ? "badge off" : (tech ? stage === 3 : r.status === "new") ? "badge warn" : "badge";
+    const lines = [join(`#${r.id}`, (r.created_at || "").slice(0, 16), r.branch)];
+    if (tech) {
+      lines.push(join(r.tech ? `🔧 ${t("techBy")}: ${r.tech}` : null, r.deadline ? `⏰ ${t("deadlineLbl")}: ${r.deadline}` : null));
+      if (r.details) lines.push(`📝 ${r.details}`);
+    } else {
+      lines.push(join(r.staff_count ? t("needed", r.staff_count) : null));
+      if (r.details) lines.push(`📝 ${r.details}`);
+    }
+    if (r.hr_comment) lines.push(`💬 ${t("hrComment")}: ${r.hr_comment}`);
+    return h("div", { class: "req" },
+      h("div", { class: "req-head" },
+        h("div", { class: "title" }, `${tech ? "🔧" : "➕"} ${tech ? (r.category || t("kindTech")) : (r.title || t("kindVacancy"))}`),
+        h("span", { class: badgeCls }, badgeText)),
+      ...lines.filter(Boolean).map((m) => h("div", { class: "meta" }, m)),
+      tech && !closed ? stepper(stage, 5) : null,
+      r.rating ? h("div", { class: "meta" }, h("span", { class: "stars-view" }, "★".repeat(r.rating) + "☆".repeat(5 - r.rating)), ` ${r.rating}/5`) : null,
+      tech && r.can_rate && r.task_id ? ratePicker(r.task_id, refresh) : null);
+  }
+  async function viewMyReq(box) {
+    const list = await api("GET", "/manager/my-requests");
+    box.replaceChildren();
+    if (!list.length) {
+      return box.append(emptyState("📭", t("noMyReq"), t("noMyReqHint")), h("div", { class: "btn-row" },
+        h("button", { class: "btn secondary", type: "button", onclick: () => go("#/manager/tech") }, "🔧 " + t("mTech")),
+        h("button", { class: "btn secondary", type: "button", onclick: () => go("#/manager/vacancy") }, "➕ " + t("mVacancy"))));
+    }
+    const refresh = () => viewMyReq(box).catch((e) => toast(e.message, true));
+    // Baholash kutayotganlari tepada
+    const order = (r) => (r.can_rate ? 0 : 1);
+    list.slice().sort((a, b) => order(a) - order(b)).forEach((r) => box.append(myReqCard(r, refresh)));
+  }
+
+  // ---------- 📢 Vakansiyalarim ----------
+  async function viewMyVacancies(box) {
+    const list = await api("GET", "/manager/vacancies");
+    box.replaceChildren();
+    if (!list.length) return box.append(emptyState("📢", t("noMyVac"), t("noMyVacHint")));
+    for (const v of list) {
+      const cls = v.state === "closed" ? "badge off" : v.state === "active" ? "badge warn" : "badge";
+      const finish = v.state === "active" ? h("div", { class: "card-actions" }, h("button", { class: "btn", type: "button",
+        onclick: async (ev) => {
+          const el = ev.currentTarget;
+          if (!(await ask(t("finishVacQ", v.title || "")))) return;
+          el.disabled = true;
+          try {
+            await api("POST", `/manager/vacancies/${v.id}/finish`);
+            toast(t("vacClosed"));
+            viewMyVacancies(box).catch((e) => toast(e.message, true));
+          } catch (e) { toast(e.message, true); el.disabled = false; }
+        } }, t("finishVac"))) : null;
+      box.append(h("div", { class: "req" },
+        h("div", { class: "req-head" }, h("div", { class: "title" }, `💼 ${v.title || "—"}`), h("span", { class: cls }, v.state_label)),
+        h("div", { class: "meta" }, join(`#${v.id}`, v.branch, v.staff_count ? t("needed", v.staff_count) : null)),
+        v.shift ? h("div", { class: "meta" }, `🕒 ${v.shift}`) : null,
+        h("div", { class: "meta" }, `🗓 ${(v.created_at || "").slice(0, 16)}`),
+        finish));
+    }
+  }
+
+  // ---------- 📥 Filialga kelgan arizalar (faqat ko'rish) ----------
+  async function viewBranchApps(box) {
+    const d = await api("GET", "/manager/applications" + qs());
+    const c = d.counts || {};
+    box.replaceChildren(hintBox(t("appsNote"), "ℹ️"),
+      h("div", { class: "mini-stats" }, ...[["new", "stNew"], ["interview", "stInterview"], ["accepted", "stAccepted"], ["rejected", "stRejected"]]
+        .map(([k, label]) => h("div", null, h("b", null, String(c[k] || 0)), h("span", null, t(label))))));
+    if (!d.items.length) return box.append(emptyState("📥", t("noApps")));
+    box.append(h("div", { class: "list" }, ...d.items.map((a) => h("div", { class: "row plain" },
+      h("span", { class: "body" }, h("div", { class: "title" }, a.full_name || "—"),
+        h("div", { class: "meta" }, join(a.position, (a.created_at || "").slice(0, 10)))),
+      h("span", { class: "badge" + (a.status === "new" ? " warn" : a.status === "rejected" ? " off" : "") }, a.status_label || a.status)))));
+  }
+
+  // ---------- 💬 HR ga xabar ----------
+  function viewMessage(box) {
+    const msg = textArea(3500, t("msgPh"));
+    box.replaceChildren(hintBox(t("msgHint")), group(t("msgLbl"), msg.ta, msg.counter));
+    setTimeout(() => msg.ta.focus(), 50);
+    setMain(t("send"), async () => {
+      try {
+        await api("POST", "/manager/message", { text: msg.ta.value });
+        toast(t("msgSent"));
+        msg.reset();
       } catch (e) { toast(e.message, true); }
     });
   }
@@ -836,21 +1242,26 @@
     monthly_salary: "💰", since: "⏳",
   };
 
+  const EMP_MENU = [
+    ["profile", "👤", "eProfile", "eProfileHint"], ["fines", "💸", "eFines", "eFinesHint"],
+    ["requests", "📋", "eRequests", "eRequestsHint"], ["hr", "📩", "eHr", "eHrHint"],
+    ["dayoff", "🔄", "eDayoff", "eDayoffHint"],
+  ];
+
   async function renderEmployee(tab) {
     setBack("#/");
     loadingView(4);
     if (!ME) await loadMe();
-    const tabs = [["profile", t("tabProfile")], ["fines", t("tabMyFines")], ["requests", t("tabMyRequests")],
-                  ["hr", t("tabHrRequest")], ["dayoff", t("tabDayoff")]];
+    const entry = EMP_MENU.find(([key]) => key === tab);
+    if (!entry) {
+      return mount(pageHead("#/", "👤", ME.name || t("employee"), join(ME.position, ME.branch) || t("employee")),
+        tiles(EMP_MENU.map(([key, icon, title, hint]) => ({ icon, title: t(title), hint: t(hint), href: `#/employee/${key}` }))));
+    }
+    const [key, icon, title, hint] = entry;
     const content = h("div");
-    mount(h("div", { class: "top" }, h("div", { class: "mark", "aria-hidden": "true" }, "👤"),
-      h("div", null, h("h1", null, ME.name || ""), h("div", { class: "sub" }, [ME.position, ME.branch].filter(Boolean).join(" · ")))),
-      h("div", { class: "tabs", role: "tablist" }, ...tabs.map(([key, label]) =>
-        h("button", { class: "tab" + (key === tab ? " active" : ""), type: "button", role: "tab",
-                      onclick: () => go(`#/employee/${key}`) }, label))),
-      content);
+    mount(pageHead("#/employee", icon, t(title), t(hint)), content);
     const views = { profile: viewProfile, fines: viewMyFines, requests: viewMyRequests, hr: viewHrRequest, dayoff: viewDayoff };
-    await (views[tab] || viewProfile)(content);
+    await views[key](content);
   }
 
   async function viewProfile(box) {
@@ -866,7 +1277,7 @@
     box.replaceChildren();
     const block = (title, items) => {
       box.append(h("h2", null, title));
-      if (!items.length) return box.append(h("div", { class: "empty" }, t("noFines")));
+      if (!items.length) return box.append(emptyState("🎉", t("noFines")));
       items.forEach((x) => box.append(h("div", { class: "req" }, h("div", { class: "title" }, `💸 ${x.amount}`),
         h("div", { class: "meta" }, `${x.reason || "—"}\n${x.source} · ${x.date} · ${x.status}`))));
     };
@@ -878,7 +1289,7 @@
     const r = await api("GET", "/employee/requests");
     box.replaceChildren();
     const groups = [["work_hours", "🕒 " + t("reqHours")], ["raise", "💸 " + t("reqRaise")],
-                    ["transfer", "🏢 " + t("reqTransfer")], ["dayoff", "🔄 " + t("tabDayoff")]];
+                    ["transfer", "🏢 " + t("reqTransfer")], ["dayoff", "🔄 " + t("eDayoff")]];
     let any = false;
     for (const [key, title] of groups) {
       const items = r[key] || [];
@@ -889,7 +1300,7 @@
           h("div", { class: "meta" }, [x.date, x.offered_amount ? `HR: ${x.offered_amount}` : null, x.reject_reason].filter(Boolean).join(" · "))),
         h("span", { class: "badge" + (x.status === "rejected" ? " off" : x.status === "pending" || x.status === "new" ? " warn" : "") }, x.status_label)))));
     }
-    if (!any) box.append(h("div", { class: "empty" }, t("noRequests")));
+    if (!any) box.append(emptyState("📭", t("noRequests")));
   }
 
   async function viewHrRequest(box) {
@@ -941,6 +1352,8 @@
   window.GF = {
     api, h, t, mount, setMain, hideMain, setBack, go, toast, ask, haptic, loadingView,
     renderError, labeled, select, me: () => ME, lang: () => LANG,
+    // dizayn bloklari
+    tiles, pageHead, emptyState, hintBox, group, chips, toggleSwitch, textArea, splitIcon,
   };
 
   // ---------------- ISHGA TUSHIRISH ----------------
@@ -953,6 +1366,9 @@
       return;
     }
     document.documentElement.classList.add("tg");
+    const syncScheme = () => document.documentElement.classList.toggle("dark", tg.colorScheme === "dark");
+    syncScheme();
+    try { tg.onEvent("themeChanged", syncScheme); } catch (_) { /* eski klient */ }
     const code = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || "";
     LANG = code.startsWith("ru") ? "ru" : "uz";
     tg.ready();

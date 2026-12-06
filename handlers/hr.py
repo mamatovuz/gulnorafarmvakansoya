@@ -23,12 +23,12 @@ from utils import (
     vacancy_text, safe_send, broadcast, employee_profile_text,
     send_employee_profile,
     fine_text, manager_request_text, send_application_resume,
-    post_application_to_channel, post_vacancy_to_channel, parse_date_input, add_days_iso,
+    post_application_to_channel, parse_date_input, add_days_iso,
     iso_to_display, probation_text, update_application_channel, send_application_card,
     close_request_notices, post_interview_to_channel, update_interview_channel,
     interview_confirm_label, interview_attendance_label,
     effective_reject_template, broadcast_trust, broadcast_request,
-    staff_reg_text, tech_task_text, post_open_tech_task_to_channel,
+    staff_reg_text,
     handled_by_text, handled_alert_text, employee_state, esc,
     probation_state_label, PROBATION_SOON_DAYS, today_tk, days_between_iso,
 )
@@ -2633,182 +2633,61 @@ async def _already_handled(call: CallbackQuery, who=None, table=None, rid=None):
     )
 
 
-async def _assign_tech_task(call: CallbackQuery, bot: Bot, req, me, rid):
-    """HR texnik nosozlikni tasdiqladi — topshiriqni barcha texnik xodimlarga
-    yuboradi (media + progressiv tugmalar). Kim birinchi bo'lsa — u egallaydi."""
-    task = await q.get_tech_task_by_request(rid)
-    if not task:
-        await call.message.answer(
-            "⚠️ Bu so'rovga bog'liq texnik topshiriq topilmadi."
-        )
-        await call.answer()
+async def _decide_manager_request(call: CallbackQuery, bot: Bot, accept):
+    """✅ Qabul / ❌ Yopish — umumiy servis (Mini App bilan bir xil, atomik)."""
+    from services import hr_panel
+    from services.manager import ActionError
+    if not await is_staff(call.from_user.id):
+        await call.answer("⛔", show_alert=True)
         return
-    tid = task["id"]
-    # pending_hr -> assigned (ATOMIK)
-    await q.approve_tech_task(tid, me["id"])
-    task = await q.get_tech_task(tid)
-
-    tech_ids = await q.all_user_tg_ids(role=ROLE_TECH)
-    if not tech_ids:
-        await call.message.answer(
-            f"⚠️ So'rov #{rid} tasdiqlandi, lekin hozircha <b>texnik xodim yo'q</b>.\n"
-            "Texnik xodim ro'yxatdan o'tgach, uni «👥 Xodimlar» orqali tasdiqlang — "
-            "so'ng bu topshiriqni qayta yuboring."
-        )
-        await q.add_log(call.from_user.id, me["full_name"], "texnik_tasdiq_texniksiz", f"#{rid}")
-        await call.answer("Texnik xodim topilmadi", show_alert=True)
-        return
-
-    header = tech_task_text(task, for_tech=True) + (
-        "\n\n📎 Muammo tafsiloti (rasm/fayl) quyida 👇\n"
-        "Ishni boshlaganingizda va tugatganingizda tugmalarni bosing."
-    )
-    markup = kb.tech_task_actions_kb(tid, "assigned")
-    delivered = 0
-    for tid_chat in set(tech_ids):
+    rid = int(call.data.split(":")[1])
+    me = await actor(call.from_user.id)
+    try:
+        res = await hr_panel.decide_manager_request(bot, me, call.from_user.id, rid, accept,
+                                                    keep_chat_id=call.from_user.id)
+    except ActionError as e:
         try:
-            msg = await bot.send_message(tid_chat, header, reply_markup=markup)
+            await call.message.edit_reply_markup(reply_markup=None)
         except Exception:
-            msg = None
-        # Media manbasini (rahbar chatidagi asl xabar) texnik xodimga ko'chiramiz
-        if msg is not None and task.get("src_chat_id") and task.get("src_message_id"):
-            try:
-                await bot.copy_message(
-                    chat_id=tid_chat,
-                    from_chat_id=task["src_chat_id"],
-                    message_id=task["src_message_id"],
-                )
-            except Exception:
-                pass
-        if msg is not None:
-            delivered += 1
-            # Kim topshiriqni olsa — qolganlaridagi tugmalar o'chirilishi uchun yozamiz
-            try:
-                await q.add_request_notice("tech_task", tid, tid_chat, msg.message_id)
-            except Exception:
-                pass
-    await q.add_log(call.from_user.id, me["full_name"], "texnik_topshiriq_yuborildi",
-                    f"#{rid} -> {delivered} texnik")
-    # Texnik ishlar kanaliga — OCHIQ kartochka (kim olgani keyin yangilanadi)
-    await post_open_tech_task_to_channel(bot, tid)
-    await call.message.answer(
-        f"✅ So'rov #{rid} tasdiqlandi va <b>{delivered} ta texnik xodimga</b> yuborildi.\n"
-        "Ular ishni boshlab/tugatgach sizga xabar keladi."
-    )
-    await safe_send(
-        bot, req["manager_tg"],
-        f"✅ Siz yuborgan texnik nosozlik (#{rid}) HR tomonidan tasdiqlandi va "
-        "texnik xodimga yuborildi. Ish tugagach sizdan uni baholash so'raladi."
-    )
-    await call.answer("Yuborildi ✅")
+            pass
+        await call.answer(e.message, show_alert=True)
+        return
+    try:
+        await call.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    if not accept:
+        await call.message.answer(f"❌ So'rov #{rid} yopildi.")
+        await call.answer("Yopildi")
+        return
+    if res.get("kind") == "technical":
+        if not res.get("task_id"):
+            await call.message.answer("⚠️ Bu so'rovga bog'liq texnik topshiriq topilmadi.")
+        elif not res.get("delivered"):
+            await call.message.answer(
+                f"⚠️ So'rov #{rid} tasdiqlandi, lekin hozircha <b>texnik xodim yo'q</b>.\n"
+                "Texnik xodim ro'yxatdan o'tgach, uni «👥 Xodimlar» orqali tasdiqlang — "
+                "so'ng bu topshiriqni qayta yuboring."
+            )
+        else:
+            await call.message.answer(
+                f"✅ So'rov #{rid} tasdiqlandi va <b>{res['delivered']} ta texnik xodimga</b> "
+                "yuborildi.\nUlar ishni boshlab/tugatgach sizga xabar keladi."
+            )
+        await call.answer("Yuborildi ✅")
+        return
+    await call.message.answer(f"✅ So'rov #{rid} qabul qilindi.{res.get('extra') or ''}")
+    await call.answer("Qabul qilindi ✅")
 
 
 @router.callback_query(F.data.startswith("mracc:"))
 async def manager_request_accept(call: CallbackQuery, bot: Bot):
-    if not await is_staff(call.from_user.id):
-        await call.answer("⛔", show_alert=True)
-        return
-    rid = int(call.data.split(":")[1])
-    req = await q.get_manager_request(rid)
-    if not req:
-        await call.answer("So'rov topilmadi.", show_alert=True)
-        return
-    me = await actor(call.from_user.id)
-    # ATOMIK egallash — faqat bitta HR/admin qabul qila oladi
-    if not await q.claim_request("manager_requests", rid, "accepted", me["id"], "new"):
-        await _already_handled(call, table="manager_requests", rid=rid)
-        return
-    # Qolgan HR/adminlardagi shu so'rov xabarini o'chiramiz
-    await close_request_notices(bot, "manager_request", rid,
-                                keep_chat_id=call.from_user.id)
-    try:
-        await call.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    extra = ""
-    if req["kind"] == "technical":
-        await _assign_tech_task(call, bot, req, me, rid)
-        return
-    if req["kind"] == "vacancy":
-        shift = req.get("shift") or "Kelishiladi"
-        # Smena matnidan ish vaqtini ajratib olamiz (qavs ichidagi)
-        work_time = shift
-        if "(" in shift and ")" in shift:
-            work_time = shift[shift.find("(") + 1:shift.find(")")].strip()
-        req_lines = [f"Kerakli soni: {req.get('staff_count') or '-'} nafar"]
-        if req.get("experience"):
-            req_lines.append(f"Tajriba: {req['experience']}")
-        if req.get("details"):
-            req_lines.append(req["details"])
-        vid = await q.add_vacancy(
-            {
-                "title": req.get("title") or "Yangi xodim",
-                "branch_id": req.get("branch_id"),
-                "job_type": "Filial rahbari so'rovi",
-                "shift": shift,
-                "salary": "Kelishiladi",
-                "work_time": work_time,
-                "staff_count": req.get("staff_count"),
-                "experience": req.get("experience"),
-                "gender": req.get("gender"),
-                "manager_request_id": rid,
-                "requirements": "\n".join(req_lines),
-                "responsibilities": "HR suhbatida aniqlanadi.",
-                "conditions": f"Rahbar so'rovi #{rid} asosida ochildi.",
-                "is_active": True,
-            },
-            created_by=me["id"],
-        )
-        extra = f"\n💼 Vakansiya ochildi: #{vid}"
-        # Vakansiya kanaliga joylash (bo'lmasa maxfiy kanalga)
-        channel = await q.get_setting("vacancy_channel") or await q.get_setting("secret_channel")
-        if channel:
-            v = await q.get_vacancy(vid)
-            chat_id, msg_id = await post_vacancy_to_channel(bot, channel, v)
-            if msg_id:
-                await q.set_vacancy_channel(vid, chat_id, msg_id)
-                extra += " · 📣 kanalga joylandi"
-            else:
-                extra += " · ⚠️ kanalga joylab bo'lmadi (botni kanalga admin qiling)"
-    await q.add_log(call.from_user.id, me["full_name"], "rahbar_sorovi_qabul", f"#{rid}")
-    await call.message.answer(f"✅ So'rov #{rid} qabul qilindi.{extra}")
-    await safe_send(
-        bot, req["manager_tg"],
-        f"✅ Siz yuborgan so'rov #{rid} HR tomonidan qabul qilindi.{extra}"
-    )
-    await call.answer("Qabul qilindi ✅")
+    await _decide_manager_request(call, bot, True)
 
 
 @router.callback_query(F.data.startswith("mrclose:"))
 async def manager_request_close(call: CallbackQuery, bot: Bot):
-    if not await is_staff(call.from_user.id):
-        await call.answer("⛔", show_alert=True)
-        return
-    rid = int(call.data.split(":")[1])
-    req = await q.get_manager_request(rid)
-    if not req:
-        await call.answer("So'rov topilmadi.", show_alert=True)
-        return
-    me = await actor(call.from_user.id)
-    if not await q.claim_request("manager_requests", rid, "closed", me["id"], "new"):
-        await _already_handled(call, table="manager_requests", rid=rid)
-        return
-    await close_request_notices(bot, "manager_request", rid,
-                                keep_chat_id=call.from_user.id)
-    # Texnik nosozlik bo'lsa — bog'liq topshiriqni ham yopamiz (hali kutayotgan bo'lsa)
-    if req.get("kind") == "technical":
-        task = await q.get_tech_task_by_request(rid)
-        if task and task.get("status") in ("pending_hr", "assigned"):
-            await q.set_tech_task_status(task["id"], "closed")
-            await close_request_notices(bot, "tech_task", task["id"])
-    try:
-        await call.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    await q.add_log(call.from_user.id, me["full_name"], "rahbar_sorovi_yopildi", f"#{rid}")
-    await call.message.answer(f"❌ So'rov #{rid} yopildi.")
-    await safe_send(bot, req["manager_tg"], f"❌ Siz yuborgan so'rov #{rid} yopildi.")
-    await call.answer("Yopildi")
+    await _decide_manager_request(call, bot, False)
 
 
 # ------- Ishdan bo'shatish so'rovi (rahbar/direktor -> HR) -------

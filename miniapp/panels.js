@@ -29,7 +29,7 @@
       botOnly: "Bu amal botda bajariladi (tugmalar botdagi kartochkada).",
       prev: "‹ Oldingi", next: "Keyingi ›", more: "Yana",
       // HR
-      tHome: "📊 Umumiy", tRegs: "🧾 Xodim so'rovlari", tReqs: "📨 So'rovlar", tApps: "📥 Arizalar",
+      tRegs: "🧾 Xodim so'rovlari", tReqs: "📨 Xodim murojaatlari", tApps: "📥 Arizalar",
       tProb: "🧪 Sinov", tStaff: "👥 Xodimlar", tDismissed: "🧑‍💼 Bo'shaganlar",
       kApps: "Yangi arizalar", kAppsToday: "Bugungi arizalar", kRegs: "Xodim so'rovlari",
       kReqs: "Ochiq so'rovlar", kProb: "Ishga kelishi kutilmoqda", kProbActive: "Sinov / o'rganuvchi",
@@ -95,6 +95,39 @@
       mediaBot: "📎 Rasm/video — botdagi kartochkada.", resultBot: "Natija rasmi — botda yuboriladi (ixtiyoriy).",
       rate: "⭐ Baholash", reviewPh: "Otziv (ixtiyoriy)", rateQ: "{0} yulduz bilan baholansinmi?", deadline: "Muddat",
       urgent: "🚨 Shoshilinch", manager: "Rahbar", tech: "Texnik", cost: "Xarajat",
+      // Menyu plitkalari izohlari
+      hRegs: "Yangi xodimlarni tasdiqlash", hReqs: "Ish vaqti, filial, maosh, dam kuni",
+      hMgrReq: "Xodim kerak va texnik nosozliklar", hApps: "Ishga arizalar va javob",
+      hProb: "Sinovdagilar va ishga chiqish", hStaff: "Qidirish, rol, maqom, filial",
+      hDismissed: "Ishdan ketganlar arxivi", hBroadcast: "Hammaga yoki guruhga xabar",
+      hControl: "Ijro etish yoki bekor qilish", hDigest: "10 kunlik jarimalar ro'yxati",
+      hSalary: "Qo'lga tegadigan oylik hisobi", hAdvance: "Avans oluvchilar ro'yxati", hReports: "Excel hisobotlar",
+      hStats: "Umumiy raqamlar", hBranches: "Filiallar va reyting", hStaffView: "Xodimlarni ko'rish",
+      hFines: "Jarimalar (faqat ko'rish)", hFine: "Xodimga jarima yozish", hAdmBranches: "Dam olish hisobotiga kiritish",
+      hUpdate: "Xodimlardan ma'lumot so'rash", hReport: "Kadrlar harakati (14 → 14)",
+      hItStaff: "Ism va filialni o'zgartirish", hNames: "Ism o'zgarishlari tarixi",
+      hNew: "Qabul qiling yoki boshlang", hActive: "Boshlangan ishlar", hDone: "Tugatilgan ishlar",
+      hCancelled: "Bekor qilinganlar", thisMonth: "Shu oy",
+      // 🏢 Rahbar so'rovlari (HR)
+      tMgrReq: "🏢 Rahbar so'rovlari", mrNew: "🆕 Yangi", mrAccepted: "✅ Qabul qilingan", mrClosed: "🚫 Yopilgan",
+      mrTech: "Texnik nosozlik", mrToTech: "🔧 Texnikka yuborish",
+      mrToTechQ: "Nosozlik tasdiqlanib, barcha texnik xodimlarga yuborilsinmi?",
+      mrOpenVac: "📢 Vakansiya ochish", mrOpenVacQ: "«{0}» uchun vakansiya ochilib, kanalga joylansinmi?",
+      mrClose: "❌ Yopish", mrCloseQ: "So'rov yopilsinmi? Rahbarga xabar boradi.", mrClosedOk: "So'rov yopildi",
+      mrSentTech: "Texnik xodimlarga yuborildi: {0} ta ✅", mrNoTech: "Tasdiqlandi, lekin texnik xodim topilmadi ⚠️",
+      mrVacPosted: "Vakansiya #{0} ochildi va kanalga joylandi ✅",
+      mrVacFailed: "Vakansiya #{0} ochildi, lekin kanalga joylab bo'lmadi ⚠️",
+      mrVacOpened: "Vakansiya #{0} ochildi ✅ (kanal sozlanmagan)",
+      gMale: "👨 Erkak", gFemale: "👩 Ayol", gAny: "👥 Farqi yo'q", staffNeed: "👥 {0} nafar",
+      // 📢 Xabarnoma (HR)
+      tBroadcast: "📢 Xabarnoma",
+      bcHint: "Xabar bot orqali yuboriladi. Ko'p odamga yuborish bir necha daqiqa olishi mumkin — natija bot chatingizga keladi.",
+      bcTarget: "Kimga yuboramiz?", bcStaff: "👥 Barcha xodimlar", bcBranch: "🏢 Bitta filial",
+      bcManagers: "🧑‍💼 Filial rahbarlari", bcCandidates: "🧑 Nomzodlar", bcAll: "🌐 Hammaga",
+      bcText: "Xabar matni", bcPh: "Masalan: Ertaga soat 9:00 da umumiy yig'ilish bo'ladi.",
+      bcTrust: "🔐 Ishonch xabari", bcTrustHint: "«✅ Ko'rib chiqdim» tugmasi qo'shiladi — kim o'qiganini ko'rasiz",
+      bcEmpty: "Xabar matnini yozing.", bcQ: "Xabar «{0}» ga yuborilsinmi?",
+      bcQueued: "Yuborilmoqda: {0} ta qabul qiluvchi ✅", bcSend: "📢 Yuborish",
     },
     ru: {
       hrTitle: "Панель HR", financeTitle: "Финансовый отдел", directorTitle: "Панель директора",
@@ -108,7 +141,7 @@
       noBranch: "Без филиала", branch: "Филиал", position: "Должность", phone: "Телефон", back: "Назад",
       botOnly: "Это действие выполняется в боте (кнопки в карточке бота).",
       prev: "‹ Назад", next: "Далее ›", more: "Ещё",
-      tHome: "📊 Обзор", tRegs: "🧾 Заявки сотрудников", tReqs: "📨 Запросы", tApps: "📥 Анкеты",
+      tRegs: "🧾 Заявки сотрудников", tReqs: "📨 Обращения сотрудников", tApps: "📥 Анкеты",
       tProb: "🧪 Испытательный", tStaff: "👥 Сотрудники", tDismissed: "🧑‍💼 Уволенные",
       kApps: "Новые анкеты", kAppsToday: "Анкеты сегодня", kRegs: "Заявки сотрудников",
       kReqs: "Открытые запросы", kProb: "Ожидают выхода", kProbActive: "Испытательный / обучение",
@@ -168,6 +201,36 @@
       mediaBot: "📎 Фото/видео — в карточке бота.", resultBot: "Фото результата — можно отправить в боте.",
       rate: "⭐ Оценить", reviewPh: "Отзыв (необязательно)", rateQ: "Поставить {0} звёзд?", deadline: "Срок",
       urgent: "🚨 Срочно", manager: "Руководитель", tech: "Техник", cost: "Расходы",
+      hRegs: "Подтверждение новых сотрудников", hReqs: "Время, филиал, зарплата, выходной",
+      hMgrReq: "Нужен сотрудник и неисправности", hApps: "Анкеты и ответы кандидатам",
+      hProb: "Испытательный срок и выход", hStaff: "Поиск, роль, статус, филиал",
+      hDismissed: "Архив уволенных", hBroadcast: "Сообщение всем или группе",
+      hControl: "Исполнить или отменить", hDigest: "Штрафы за 10 дней",
+      hSalary: "Расчёт зарплаты к выплате", hAdvance: "Список получающих аванс", hReports: "Отчёты Excel",
+      hStats: "Общие цифры", hBranches: "Филиалы и рейтинг", hStaffView: "Просмотр сотрудников",
+      hFines: "Штрафы (только просмотр)", hFine: "Оштрафовать сотрудника", hAdmBranches: "Включение в отчёт выходных",
+      hUpdate: "Запросить обновление данных", hReport: "Движение кадров (14 → 14)",
+      hItStaff: "Смена имени и филиала", hNames: "История смены имён",
+      hNew: "Примите или начните", hActive: "Начатые работы", hDone: "Завершённые работы",
+      hCancelled: "Отменённые", thisMonth: "Этот месяц",
+      tMgrReq: "🏢 Запросы руководителей", mrNew: "🆕 Новые", mrAccepted: "✅ Принятые", mrClosed: "🚫 Закрытые",
+      mrTech: "Неисправность", mrToTech: "🔧 Отправить технику",
+      mrToTechQ: "Подтвердить неисправность и отправить всем техникам?",
+      mrOpenVac: "📢 Открыть вакансию", mrOpenVacQ: "Открыть вакансию «{0}» и опубликовать в канале?",
+      mrClose: "❌ Закрыть", mrCloseQ: "Закрыть запрос? Руководитель получит уведомление.", mrClosedOk: "Запрос закрыт",
+      mrSentTech: "Отправлено техникам: {0} ✅", mrNoTech: "Подтверждено, но техники не найдены ⚠️",
+      mrVacPosted: "Вакансия #{0} открыта и опубликована ✅",
+      mrVacFailed: "Вакансия #{0} открыта, но публикация в канал не удалась ⚠️",
+      mrVacOpened: "Вакансия #{0} открыта ✅ (канал не настроен)",
+      gMale: "👨 Мужчина", gFemale: "👩 Женщина", gAny: "👥 Неважно", staffNeed: "👥 {0} чел.",
+      tBroadcast: "📢 Рассылка",
+      bcHint: "Сообщение отправляется через бота. Большая рассылка может занять несколько минут — итог придёт в ваш чат с ботом.",
+      bcTarget: "Кому отправить?", bcStaff: "👥 Все сотрудники", bcBranch: "🏢 Один филиал",
+      bcManagers: "🧑‍💼 Руководители филиалов", bcCandidates: "🧑 Кандидаты", bcAll: "🌐 Всем",
+      bcText: "Текст сообщения", bcPh: "Например: Завтра в 9:00 общее собрание.",
+      bcTrust: "🔐 Сообщение с подтверждением", bcTrustHint: "Добавится кнопка «✅ Ko'rib chiqdim» — увидите, кто прочитал",
+      bcEmpty: "Напишите текст сообщения.", bcQ: "Отправить сообщение: «{0}»?",
+      bcQueued: "Отправляется: {0} получателей ✅", bcSend: "📢 Отправить",
     },
   };
   const T = (key, ...args) => {
@@ -198,36 +261,34 @@
   };
   const roleName = (r) => ((ROLES[G().lang()] || ROLES.uz)[r] || r || "—");
 
-  /** Panel sarlavhasi + tablar. Kontent qutisini qaytaradi. */
-  function shell(name, icon, tabs, active) {
+  /** Panel ikki darajali: bo'lim tanlanmagan bo'lsa — plitkali MENYU chiziladi va null
+   *  qaytadi; tanlangan bo'lsa — ichki sahifa sarlavhasi (‹ menyuga) va kontent qutisi.
+   *  tabs: [kalit, "🧾 Nom", kutayotganlar soni, izoh, neytral raqam]. */
+  function shell(name, icon, tabs, active, opts = {}) {
     const g = G();
-    g.setBack("#/");
     const me = g.me() || {};
+    const cur = tabs.find(([key]) => key === active);
+    if (!cur) {
+      g.mount(g.pageHead("#/", icon, T(name + "Title"), join(me.name, me.role_title)),
+        opts.summary || null,
+        g.tiles(tabs.map(([key, label, count, hint, note]) => {
+          const [ic, title] = g.splitIcon(label);
+          return { icon: ic, title, hint, count, note, href: `#/${name}/${key}` };
+        })));
+      return null;
+    }
+    const [, label, , hint] = cur;
+    const [ic, title] = g.splitIcon(label);
     const content = h("div");
-    g.mount(
-      h("div", { class: "top" }, h("div", { class: "mark", "aria-hidden": "true" }, icon),
-        h("div", null, h("h1", null, T(name + "Title")),
-          h("div", { class: "sub" }, join(me.name, me.role_title)))),
-      h("div", { class: "tabs", role: "tablist" }, ...tabs.map(([key, label, n]) =>
-        h("button", { class: "tab" + (key === active ? " active" : ""), type: "button", role: "tab",
-                      "aria-selected": key === active ? "true" : "false",
-                      onclick: () => g.go(`#/${name}/${key}`) },
-          label, n ? h("span", { class: "n" }, String(n)) : null))),
-      content);
-    // Faol tab ko'rinmay qolmasin (tablar ko'p — gorizontal aylantiriladi)
-    const activeTab = document.querySelector(".tabs .tab.active");
-    if (activeTab && activeTab.scrollIntoView) activeTab.scrollIntoView({ block: "nearest", inline: "center" });
-    window.scrollTo(0, 0);
+    g.mount(g.pageHead(`#/${name}`, ic || icon, title, hint || T(name + "Title")), content);
     return content;
   }
-  /** Ichki (tafsilot) sahifa — tablar o'rniga sarlavha va «orqaga». */
+  /** Ichki (tafsilot) sahifa: «‹ orqaga» + sarlavha. */
   function page(back, title, sub) {
     const g = G();
-    g.setBack(back);
     const content = h("div");
-    g.mount(h("div", { class: "top" },
-      h("button", { class: "mark", type: "button", "aria-label": T("back"), onclick: () => g.go(back) }, "‹"),
-      h("div", null, h("h1", null, title || ""), sub ? h("div", { class: "sub" }, sub) : null)), content);
+    const [ic, text] = g.splitIcon(title);
+    g.mount(g.pageHead(back, ic, text, sub), content);
     return content;
   }
   function skeleton(box, n = 3) {
@@ -236,7 +297,7 @@
   const clean = (nodes) => nodes.filter((n) => n !== null && n !== undefined && n !== false);
   const fill = (el, ...nodes) => el.replaceChildren(...clean(nodes));
   const add = (el, ...nodes) => el.append(...clean(nodes));
-  const emptyEl = (text) => h("div", { class: "empty" }, text || T("empty"));
+  const emptyEl = (text, icon) => G().emptyState(icon || "🗂", text || T("empty"));
   const notice = (text, ok) => h("div", { class: "notice" + (ok ? " ok" : "") }, text);
   /** Ko'rinishni xavfsiz chizish: yuklanish → natija yoki xato (qayta urinish bilan). */
   async function view(box, fn) {
@@ -283,8 +344,8 @@
       onclick: () => { form.hidden = !form.hidden; if (!form.hidden) setTimeout(() => ta.focus(), 30); } }, label);
     return [toggle, form];
   }
-  function kpis(items) {
-    return h("div", { class: "kpis" }, ...items.filter(Boolean).map(([label, value, go, tone]) => {
+  function kpis(items, cls) {
+    return h("div", { class: "kpis" + (cls ? " " + cls : "") }, ...items.filter(Boolean).map(([label, value, go, tone]) => {
       const props = { class: "kpi" + (tone ? " " + tone : "") };
       if (go) { props.type = "button"; props.onclick = () => G().go(go); }
       return h(go ? "button" : "div", props, h("b", null, String(value ?? 0)), h("span", null, label));
@@ -448,33 +509,99 @@
   const HR = { home: null, branches: [] };
 
   P.routes.hr = async (parts) => {
-    const tab = parts[0] || "home";
+    const tab = parts[0];
     if (tab === "emp" && parts[1]) return hrEmployee(Number(parts[1]));
     if (tab === "app" && parts[1]) return hrApplication(Number(parts[1]));
     if (tab === "reg" && parts[1]) return hrStaffReg(Number(parts[1]));
-    STATE.ret = `#/hr/${tab}`;
+    STATE.ret = tab ? `#/hr/${tab}` : null;
     const home = HR.home || (HR.home = await api("GET", "/hr"));
     HR.branches = home.branches;
     const c = home.counts;
     const reqs = c.work_hours + c.transfers + c.raises + c.dayoff;
-    const box = shell("hr", "👨‍💼", [["home", T("tHome")], ["regs", T("tRegs"), c.staff_regs], ["requests", T("tReqs"), reqs],
-      ["apps", T("tApps"), c.apps_new], ["probation", T("tProb"), c.prob_awaiting], ["staff", T("tStaff")],
-      ["dismissed", T("tDismissed")]], tab);
+    const box = shell("hr", "👨‍💼", [
+      ["regs", T("tRegs"), c.staff_regs, T("hRegs")], ["requests", T("tReqs"), reqs, T("hReqs")],
+      ["mreq", T("tMgrReq"), c.manager_requests, T("hMgrReq")], ["apps", T("tApps"), c.apps_new, T("hApps")],
+      ["probation", T("tProb"), c.prob_awaiting, T("hProb")], ["staff", T("tStaff"), 0, T("hStaff"), c.employees],
+      ["dismissed", T("tDismissed"), 0, T("hDismissed")], ["broadcast", T("tBroadcast"), 0, T("hBroadcast")],
+    ], tab, { summary: kpis([[T("kAppsToday"), c.apps_today, "#/hr/apps"],
+      [T("kProbActive"), c.prob_active, "#/hr/probation"], [T("kEmployees"), c.employees, "#/hr/staff"]], "three") });
     HR.home = null;   // keyingi ochilishda yangi raqamlar
-    const views = { home: hrHome, regs: hrRegs, requests: hrRequests, apps: hrApps, probation: hrProbation,
-                    staff: hrStaff, dismissed: hrDismissed };
-    await view(box, () => (views[tab] || hrHome)(box, home));
+    if (!box) return;
+    const views = { regs: hrRegs, requests: hrRequests, mreq: hrMgrReqs, apps: hrApps, probation: hrProbation,
+                    staff: hrStaff, dismissed: hrDismissed, broadcast: hrBroadcast };
+    await view(box, () => views[tab](box, home));
   };
 
-  async function hrHome(box, home) {
-    const c = home.counts;
-    fill(box, kpis([
-      [T("kApps"), c.apps_new, "#/hr/apps", c.apps_new ? "warn" : null], [T("kAppsToday"), c.apps_today],
-      [T("kRegs"), c.staff_regs, "#/hr/regs", c.staff_regs ? "warn" : null],
-      [T("kReqs"), c.work_hours + c.transfers + c.raises + c.dayoff, "#/hr/requests"],
-      [T("kProb"), c.prob_awaiting, "#/hr/probation"], [T("kProbActive"), c.prob_active, "#/hr/probation"],
-      [T("kEmployees"), c.employees, "#/hr/staff"], [T("kMgrReq"), c.manager_requests],
-    ]), h("p", { class: "hint", style: "margin-top:12px" }, T("appBotNote")));
+  // ---------- 🏢 Rahbar so'rovlari: xodim kerak (vakansiya) / texnik nosozlik ----------
+  const GENDERS = { male: "gMale", female: "gFemale", any: "gAny" };
+  function mrResult(r, res) {
+    if (r.kind === "technical") return res.delivered ? T("mrSentTech", res.delivered) : T("mrNoTech");
+    if (res.vacancy_id) {
+      return T(res.channel === "posted" ? "mrVacPosted" : res.channel === "failed" ? "mrVacFailed" : "mrVacOpened", res.vacancy_id);
+    }
+    return T("approved");
+  }
+  async function hrMgrReqs(box) {
+    const status = STATE.mrStatus || "new";
+    const list = await api("GET", `/hr/manager-requests${qs({ status })}`);
+    const refresh = () => view(box, () => hrMgrReqs(box));
+    fill(box, subTabs([["new", T("mrNew")], ["accepted", T("mrAccepted")], ["closed", T("mrClosed")]], status,
+      (k) => { STATE.mrStatus = k; refresh(); }));
+    if (!list.length) return add(box, emptyEl(null, status === "new" ? "✅" : "🗂"));
+    list.forEach((r) => {
+      const tech = r.kind === "technical";
+      const who = join(r.branch ? `🏢 ${r.branch}` : null, r.manager ? `👤 ${r.manager}` : null);
+      const metas = tech
+        ? [who, join(r.deadline ? `⏰ ${T("deadline")}: ${r.deadline}` : null), r.details ? `📝 ${r.details}` : null,
+           r.has_media ? T("mediaBot") : null]
+        : [who, join(r.staff_count ? T("staffNeed", r.staff_count) : null, GENDERS[r.gender] ? T(GENDERS[r.gender]) : null, r.shift),
+           r.experience ? `🎓 ${r.experience}` : null, r.details ? `📝 ${r.details}` : null];
+      metas.push(`🗓 ${dt(r.created_at)}`);
+      const ok = (res) => mrResult(r, res || {});
+      const actions = r.status === "new" ? [
+        act(tech ? T("mrToTech") : T("mrOpenVac"), "", () => api("POST", `/hr/manager-requests/${r.id}`, { approve: true }),
+          { confirm: tech ? T("mrToTechQ") : T("mrOpenVacQ", r.title || ""), ok, after: refresh, refresh }),
+        act(T("mrClose"), "danger", () => api("POST", `/hr/manager-requests/${r.id}`, { approve: false }),
+          { confirm: T("mrCloseQ"), ok: T("mrClosedOk"), after: refresh, refresh }),
+      ] : [];
+      const title = `${tech ? "🔧" : "➕"} #${r.id} · ${tech ? (r.category || T("mrTech")) : (r.title || "—")}`;
+      // Belgi sarlavha yonida: shoshilinch — qizil; yangi bo'lmaganlarda — holati
+      const tag = r.urgent && r.status === "new" ? h("span", { class: "badge tag-urgent" }, T("urgent"))
+        : r.status !== "new" ? h("span", { class: r.status === "closed" ? "badge off" : "badge" }, r.status_label) : null;
+      add(box, h("div", { class: "req" },
+        h("div", { class: "req-head" }, h("div", { class: "title" }, title), tag),
+        ...metas.filter(Boolean).map((m) => h("div", { class: "meta" }, m)),
+        actions.length ? h("div", { class: "card-actions wrap" }, ...actions) : null));
+    });
+  }
+
+  // ---------- 📢 Xabarnoma (bot «📢 Xabarnoma» / «🔐 Ishonch xabari» bilan bir xil) ----------
+  async function hrBroadcast(box) {
+    const g = G();
+    const branches = HR.branches.length ? HR.branches : (await api("GET", "/hr")).branches;
+    const targets = [["staff", T("bcStaff")], ["branch", T("bcBranch")], ["manager", T("bcManagers")],
+                     ["candidate", T("bcCandidates")], ["all", T("bcAll")]];
+    let target = "staff";
+    const brSel = branchSelect(branches, branches[0] ? branches[0].id : "", false);
+    const brWrap = h("div", { class: "inline-form", hidden: true }, brSel);
+    const msg = g.textArea(3500, T("bcPh"));
+    const trust = g.toggleSwitch(T("bcTrust"), T("bcTrustHint"), false);
+    fill(box, g.hintBox(T("bcHint")),
+      g.group(T("bcTarget"), g.chips(targets, target, (k) => { target = k; brWrap.hidden = k !== "branch"; }), brWrap),
+      g.group(T("bcText"), msg.ta, msg.counter), trust.el,
+      h("div", { class: "stack" }, act(T("bcSend"), "", async () => {
+        const text = msg.ta.value.trim();
+        if (text.length < 2) throw new Error(T("bcEmpty"));
+        let label = (targets.find(([k]) => k === target) || [, ""])[1];
+        if (target === "branch") label = brSel.options[brSel.selectedIndex] ? brSel.options[brSel.selectedIndex].text : label;
+        if (!(await g.ask(T("bcQ", label)))) return null;
+        const res = await api("POST", "/hr/broadcast", {
+          target, text, trust: trust.input.checked, branch_id: target === "branch" ? Number(brSel.value) : null });
+        g.toast(T("bcQueued", res.queued));
+        msg.reset();
+        trust.input.checked = false;
+        return res;
+      })));
   }
 
   async function hrRegs(box) {
@@ -649,9 +776,7 @@
     await view(box, async () => {
       const [p, opt] = await Promise.all([api("GET", `/hr/employees/${uid}`), api("GET", "/hr/employee-options")]);
       const refresh = () => hrEmployee(uid);
-      G().mount(h("div", { class: "top" },
-        h("button", { class: "mark", type: "button", "aria-label": T("back"), onclick: () => G().go(back) }, "‹"),
-        h("div", null, h("h1", null, p.full_name || "—"), h("div", { class: "sub" }, join(p.position, p.branch_name)))), box);
+      G().mount(G().pageHead(back, "👤", p.full_name || "—", join(p.position, p.branch_name)), box);
       fill(box, kv([
         ["💼", p.position], ["🏢", p.branch_name || T("noBranch")], ["🏷", p.emp_status_label], ["📱", p.phone],
         ["👪", p.parent_phone], ["📅", p.birth_date], ["📍", p.address], ["🕒", p.work_hours], ["🛌", p.rest_day],
@@ -697,12 +822,20 @@
                      hint: { uz: "Jarimalar, 10 kunlik, yakuniy oylik, avans", ru: "Штрафы, 10 дней, итоговая зарплата, аванс" } };
 
   P.routes.finance = async (parts) => {
-    const tab = parts[0] || "control";
-    const box = shell("finance", "🧮", [["control", T("tControl")], ["digest", T("tDigest")], ["salary", T("tSalary")],
-      ["advance", T("tAdvance")], ["reports", T("tReports")]], tab);
+    const tab = parts[0];
     const views = { control: (b) => finesControl(b, "finance", true), digest: finDigest, salary: finSalary,
                     advance: finAdvance, reports: (b) => reportsView(b, "finance") };
-    await view(box, () => (views[tab] || views.control)(box));
+    // Menyuda: shu oy jarimalari holati (kutilayotganlar plitkada raqam bilan)
+    const ov = views[tab] ? null : await api("GET", `/finance${qs({ scope: "cur" })}`).catch(() => null);
+    const c = ov ? ov.counts : null;
+    const box = shell("finance", "🧮", [
+      ["control", T("tControl"), c ? c.pending.count : 0, T("hControl")], ["digest", T("tDigest"), 0, T("hDigest")],
+      ["salary", T("tSalary"), 0, T("hSalary")], ["advance", T("tAdvance"), 0, T("hAdvance")],
+      ["reports", T("tReports"), 0, T("hReports")],
+    ], tab, { summary: c ? kpis([[`${T("stPending")} · ${T("thisMonth")}`, c.pending.count, "#/finance/control", c.pending.count ? "warn" : null],
+      [T("stExecuted"), c.executed.count], [T("stCancelled"), c.cancelled.count, null, c.cancelled.count ? "off" : null]], "three") : null });
+    if (!box) return;
+    await view(box, () => views[tab](box));
   };
 
   async function finDigest(box, start) {
@@ -784,13 +917,17 @@
                       hint: { uz: "Statistika, filiallar, jarimalar, hisobotlar", ru: "Статистика, филиалы, штрафы, отчёты" } };
 
   P.routes.director = async (parts) => {
-    const tab = parts[0] || "stats";
+    const tab = parts[0];
     if (tab === "emp" && parts[1]) return dirEmployee(Number(parts[1]));
-    const box = shell("director", "📈", [["stats", T("tStats")], ["branches", T("tBranches")], ["staff", T("tStaff")],
-      ["fines", T("tFines")], ["fine", T("tFine")], ["reports", T("tReports")]], tab);
+    const box = shell("director", "📈", [
+      ["stats", T("tStats"), 0, T("hStats")], ["branches", T("tBranches"), 0, T("hBranches")],
+      ["staff", T("tStaff"), 0, T("hStaffView")], ["fines", T("tFines"), 0, T("hFines")],
+      ["fine", T("tFine"), 0, T("hFine")], ["reports", T("tReports"), 0, T("hReports")],
+    ], tab);
+    if (!box) return;
     const views = { stats: dirStats, branches: dirBranches, staff: dirStaff, fines: (b) => finesControl(b, "director", false),
                     fine: dirFine, reports: (b) => reportsView(b, "director") };
-    await view(box, () => (views[tab] || dirStats)(box));
+    await view(box, () => views[tab](box));
   };
 
   async function dirStats(box) {
@@ -844,9 +981,7 @@
     const box = page("#/director/staff", "👤");
     await view(box, async () => {
       const p = await api("GET", `/director/employees/${uid}`);
-      G().mount(h("div", { class: "top" },
-        h("button", { class: "mark", type: "button", "aria-label": T("back"), onclick: () => G().go("#/director/staff") }, "‹"),
-        h("div", null, h("h1", null, p.full_name || "—"), h("div", { class: "sub" }, join(p.position, p.branch_name)))), box);
+      G().mount(G().pageHead("#/director/staff", "👤", p.full_name || "—", join(p.position, p.branch_name)), box);
       fill(box, kv([["💼", p.position], ["🏢", p.branch_name], ["🏷", p.emp_status_label], ["📱", p.phone],
         ["🕒", p.work_hours], ["🛌", p.rest_day], ["🎓", p.education], ["💰", p.monthly_salary], ["⏳", p.since]]));
     });
@@ -887,13 +1022,16 @@
                    hint: { uz: "Statistika, filiallar, ma'lumot yangilash, xodimlar", ru: "Статистика, филиалы, обновление данных, сотрудники" } };
 
   P.routes.admin = async (parts) => {
-    const tab = parts[0] || "stats";
-    STATE.ret = `#/admin/${tab}`;
-    const box = shell("admin", "👑", [["stats", T("tStats")], ["branches", T("tBranches")], ["update", T("tUpdate")],
-      ["staff", T("tStaff")]], tab);
+    const tab = parts[0];
+    STATE.ret = tab ? `#/admin/${tab}` : null;
+    const box = shell("admin", "👑", [
+      ["stats", T("tStats"), 0, T("hStats")], ["branches", T("tBranches"), 0, T("hAdmBranches")],
+      ["update", T("tUpdate"), 0, T("hUpdate")], ["staff", T("tStaff"), 0, T("hStaff")],
+    ], tab);
+    if (!box) return;
     const views = { stats: admStats, branches: admBranches, update: admUpdate,
                     staff: (b) => hrStaff(b, null, { ret: "#/admin/staff" }) };
-    await view(box, () => (views[tab] || admStats)(box));
+    await view(box, () => views[tab](box));
   };
 
   async function admStats(box) {
@@ -976,10 +1114,12 @@
   const IT = { branches: [] };
 
   P.routes.it = async (parts) => {
-    const tab = parts[0] || "report";
-    const box = shell("it", "🖥", [["report", T("tReport")], ["staff", T("tStaff")], ["names", T("tNames")]], tab);
+    const tab = parts[0];
+    const box = shell("it", "🖥", [["report", T("tReport"), 0, T("hReport")], ["staff", T("tStaff"), 0, T("hItStaff")],
+      ["names", T("tNames"), 0, T("hNames")]], tab);
+    if (!box) return;
     const views = { report: itReport, staff: itStaff, names: itNames };
-    await view(box, () => (views[tab] || itReport)(box));
+    await view(box, () => views[tab](box));
   };
 
   function itPeriod(title, p) {
@@ -1039,12 +1179,14 @@
                   hint: { uz: "Topshiriqlar: qabul, boshlash, tugatish", ru: "Задачи: принять, начать, завершить" } };
 
   P.routes.tech = async (parts) => {
-    const tab = parts[0] || "new";
+    const tab = parts[0];
     const home = await api("GET", "/tech");
     const c = home.counts;
-    const tabs = [["new", T("tNew"), c.new], ["active", T("tActive"), c.active], ["done", T("tDone")]];
-    if (home.is_admin) tabs.push(["cancelled", T("tCancelled")]);
+    const tabs = [["new", T("tNew"), c.new, T("hNew")], ["active", T("tActive"), c.active, T("hActive")],
+                  ["done", T("tDone"), 0, T("hDone")]];
+    if (home.is_admin) tabs.push(["cancelled", T("tCancelled"), 0, T("hCancelled")]);
     const box = shell("tech", "🔧", tabs, tab);
+    if (!box) return;
     await view(box, () => techList(box, tab, home.is_admin));
   };
 
