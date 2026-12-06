@@ -22,17 +22,18 @@ from utils import parse_money, fmt_money
 from utils import (
     vacancy_text, safe_send, broadcast, employee_profile_text,
     send_employee_profile,
-    fine_text, manager_request_text, send_application_resume,
-    post_application_to_channel, parse_date_input, add_days_iso,
+    fine_text, manager_request_text, send_application_resume, parse_date_input,
     iso_to_display, probation_text, update_application_channel, send_application_card,
-    close_request_notices, post_interview_to_channel, update_interview_channel,
-    interview_confirm_label, interview_attendance_label,
+    close_request_notices, interview_confirm_label, interview_attendance_label,
     effective_reject_template, broadcast_trust, broadcast_request,
     staff_reg_text,
     handled_by_text, handled_alert_text, employee_state, esc,
-    probation_state_label, PROBATION_SOON_DAYS, today_tk, days_between_iso,
+    probation_state_label, PROBATION_SOON_DAYS,
 )
 from services import export
+from services import hiring
+from services.hiring import ACCEPT_KINDS
+from services.manager import ActionError
 
 router = Router()
 
@@ -434,27 +435,15 @@ async def app_wait(call: CallbackQuery, bot: Bot):
         return
     aid = int(call.data.split(":")[1])
     me = await actor(call.from_user.id)
-    await q.set_application_status(aid, ST_WAITING, handled_by=me["id"])
-    a = await q.get_application(aid)
-    if not a:
-        await call.answer("Ariza topilmadi.", show_alert=True)
+    try:   # mantiq Mini App bilan umumiy (services/hiring.py)
+        await hiring.wait_application(bot, me, call.from_user.id, aid)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
         return
-    # Kanaldagi post statusini «⏳ Kutuvda» ga yangilaymiz (panel OCHILMAYDI)
-    await update_application_channel(bot, a)
-    await q.add_log(call.from_user.id, me["full_name"], "ariza_kutish", f"Ariza #{aid}")
     await call.message.answer(
         f"⏳ Ariza #{aid} — <b>kutuvchilar bazasiga</b> qo'shildi.\n"
         "Nomzodga xabar yuborildi. «⏳ Kutuvchilar» bo'limidan ko'rishingiz mumkin."
     )
-    if a.get("applicant_tg"):
-        await safe_send(
-            bot, a["applicant_tg"],
-            "⏳ <b>Arizangiz kutuv ro'yxatiga qo'shildi</b>\n\n"
-            "Sizni nomzodlar bazamizga qo'shib qo'ydik. Ayni paytda mos ish o'rni "
-            "bo'lmasa-da, sizga mos vakansiya paydo bo'lishi bilanoq biz siz bilan "
-            "bog'lanamiz.\n\n"
-            "Iltimos, biroz kuting — e'tiboringiz uchun rahmat! 🙏",
-        )
     await call.answer("Kutuvga qo'shildi ✅")
 
 
@@ -499,12 +488,7 @@ async def hr_waiters_noop(call: CallbackQuery):
 
 
 # ------- Ishga qabul: 3 xil (ishga / sinov / o'rganuvchi) -------
-# Har bir tur uchun matn yorliqlari
-ACCEPT_KINDS = {
-    "hire":    {"emoji": "✅", "short": "Ishga qabul",  "noun": "ishga qabul"},
-    "trial":   {"emoji": "🧪", "short": "Sinovga qabul", "noun": "sinov muddati"},
-    "learner": {"emoji": "🎓", "short": "O'rganuvchi",   "noun": "o'rganuvchi"},
-}
+# Matn yorliqlari (ACCEPT_KINDS) va qabul mantig'i — services/hiring.py (Mini App bilan umumiy)
 
 
 async def _accepted_app_block(a, with_reaccept=True):
@@ -756,8 +740,8 @@ async def app_accept_learner_days(message: Message, state: FSMContext, bot: Bot)
         await state.clear()
         return
     raw = message.text.strip()
-    if not raw.isdigit() or int(raw) <= 0:
-        await message.answer("❗️ Faqat musbat son yuboring (masalan: 10).")
+    if not raw.isdigit() or not (1 <= int(raw) <= hiring.MAX_PERIOD_DAYS):
+        await message.answer("❗️ 1 dan 365 gacha son yuboring (masalan: 10).")
         return
     days = int(raw)
     data = await state.get_data()
@@ -776,220 +760,50 @@ async def _finalize_accept(bot: Bot, message: Message, me, aid, branch_id,
                            start_iso, kind, days=None, shift=None, reaccept=False):
     """Arizani qabul qiladi. kind: hire (doimiy) / trial (sinov) / learner (o'rganuvchi).
 
-    Bazadagi barcha yozuvlar (status, rol, profil, sinov, kadrlar harakati)
-    `q.accept_application_tx` da BITTA tranzaksiyada bajariladi — ariza
-    «qabul qilingan» bo'lib qolib, xodim ro'yxatga tushmay qolishi endi mumkin emas.
+    Mantiq (bitta tranzaksiya, rahbar/kanal/nomzod xabarlari) —
+    `services.hiring.accept_application` (Mini App bilan umumiy). Bu yerda faqat
+    HR ga natija va ogohlantirishlar ko'rsatiladi.
     `reaccept=True` — «🔄 Boshidan qabul qilish»."""
-    meta = ACCEPT_KINDS.get(kind, ACCEPT_KINDS["trial"])
-    a = await q.get_application(aid)
-    if not a:
-        await message.answer("Ariza topilmadi.")
+    try:
+        res = await hiring.accept_application(
+            bot, me, message.from_user.id, aid, kind, branch_id=branch_id,
+            start_date=start_iso, shift=shift, days=days, reaccept=reaccept,
+        )
+    except ActionError as e:
+        if e.code == "handled" and not reaccept:
+            fresh = await q.get_application(aid)
+            if fresh:
+                await message.answer(
+                    "⚠️ Bu ariza allaqachon qabul qilingan.\n"
+                    + handled_by_text("accepted", fresh.get("handled_by_name"),
+                                      fresh.get("handled_at"))
+                )
+                await _send_accepted_block(message, fresh)
+                return
+        await message.answer(f"⚠️ {esc(e.message)}")
         return
-    if branch_id is None:
-        branch_id = a.get("branch_id")
-    new_role = role_from_position(a.get("position") or a.get("vacancy_title"))
-    manager_ids = await q.branch_manager_tg_ids(branch_id)
-    period_days = end_iso = None
-    if kind in ("trial", "learner"):
-        period_days = 15 if kind == "trial" else (days or 15)
-        end_iso = add_days_iso(start_iso, period_days - 1)
-
-    res = await q.accept_application_tx(
-        aid, me["id"], kind, new_role, branch_id,
-        start_iso=start_iso, end_iso=end_iso, days=period_days, shift=shift,
-        # Sinov / o'rganuvchi + filialda rahbar bor bo'lsa — xodim rahbar «✅ Ishga
-        # keldi» ni bosgach ro'yxatga qo'shiladi (ishga chiqmagan xodim tushmasin).
-        want_defer=bool(manager_ids), reaccept=reaccept,
-    )
-    if res is None:
-        fresh = await q.get_application(aid) or a
-        if reaccept:
-            await message.answer(
-                "⚠️ Ariza holati o'zgargan (hozir qabul qilingan emas) — arizani "
-                "qaytadan ochib ko'ring."
-            )
-            return
-        await message.answer(
-            "⚠️ Bu ariza allaqachon qabul qilingan.\n"
-            + handled_by_text("accepted", fresh.get("handled_by_name"),
-                              fresh.get("handled_at"))
-        )
-        await _send_accepted_block(message, fresh)
-        return
-    pid, defer = res["pid"], res["defer"]
-    agreed_salary = res["agreed_salary"]
-    in_list_before = res["in_list"]
-    # Boshidan qabul — eski «Ishga keldi?» so'rov xabarlari endi kerak emas
-    for old_pid in res["old_pids"]:
-        await close_request_notices(bot, "prob_arrival", old_pid)
-    a = await q.get_application(aid) or a
-    await q.add_log(
-        message.from_user.id, me["full_name"],
-        "ariza_qayta_qabul" if reaccept else "ariza_qabul",
-        f"Ariza #{aid} · {kind}" + (f" · muddat #{pid}" if pid else ""),
-    )
-
-    branch = await q.get_branch(branch_id) if branch_id else None
-    branch_name = branch["name"] if branch else "—"
-    period_line = ""
-    if end_iso:
-        period_line = (
-            f"\n{meta['emoji']} {meta['noun'].capitalize()}: "
-            f"<b>{iso_to_display(start_iso)} — {iso_to_display(end_iso)}</b> ({period_days} kun)"
-        )
-    salary_line = f"\n💰 Oylik: <b>{agreed_salary}</b>" if agreed_salary else ""
-    if defer:
-        state_line = (
-            "\n\n⏳ Xodim <b>hali ro'yxatga qo'shilmadi</b> — filial rahbari «✅ Ishga "
-            "keldi» ni bosgach xodimlar ro'yxatiga qo'shiladi. Rahbar javob bermasa: "
-            "«🧪 Sinov muddati» → «⏳ Ishga kelishi kutilmoqda» dan o'zingiz "
-            "tasdiqlay olasiz."
-        )
-    elif in_list_before:
-        state_line = "\n\n✅ Xodim ro'yxatda edi — ma'lumotlari yangilandi."
-    else:
-        state_line = "\n\n✅ Xodim <b>xodimlar ro'yxatiga qo'shildi</b>."
-    head = "🔄 Boshidan qabul: " if reaccept else ""
-    await message.answer(
-        f"{head}{meta['emoji']} Ariza #{aid} — <b>{meta['noun']}</b>ga qabul qilindi.\n"
-        f"🎯 Rol: <b>{ROLE_LABELS.get(new_role, new_role)}</b>\n"
-        f"🏢 Filial: <b>{branch_name}</b>"
-        f"{period_line}{salary_line}{state_line}"
-    )
-
-    # Filial rahbariga xabar
-    period_info = (
-        f"🏁 {meta['noun'].capitalize()} tugashi: {iso_to_display(end_iso)} ({period_days} kun)\n"
-        if end_iso else ""
-    )
-    if defer:
-        # Rahbardan «ishga keldi»mi degan tasdiqni so'raymiz — u bosgachgina
-        # xodim ro'yxatga qo'shiladi.
-        mgr_text = (
-            f"{meta['emoji']} <b>Yangi {meta['noun']} xodimi — tasdiqlang</b>\n\n"
-            f"👤 <b>{a.get('full_name')}</b>\n"
-            f"💼 Lavozim: {a.get('position') or a.get('vacancy_title')}\n"
-            f"🏢 Filial: {branch_name}\n"
-            f"📅 Ishga chiqishi kerak: <b>{iso_to_display(start_iso)}</b>\n"
-            f"{period_info}"
-            f"📱 Telefon: {a.get('phone') or '-'}\n\n"
-            "Xodim ishga <b>keldimi</b>? Kelgan bo'lsa «✅ Ishga keldi» ni bosing — "
-            "shundagina u xodimlar ro'yxatiga qo'shiladi. Kelmagan bo'lsa "
-            "«❌ Kelmadi» ni bosing."
-        )
-        sent = await broadcast_request(
-            bot, "prob_arrival", pid, manager_ids, mgr_text,
+    await message.answer(hiring.accept_summary_html(res))
+    if res["manager_unreached"]:
+        # Rahbarga yetib bormadi (botni bloklagan / ishga tushirmagan) — aks holda
+        # xodim abadiy «kutilmoqda»da qolib ketardi. HR o'zi tasdiqlaydi.
+        pid = res["pid"]
+        msg = await message.answer(
+            "⚠️ <b>Filial rahbariga xabar yetib bormadi</b> (botni bloklagan yoki "
+            "ishga tushirmagan bo'lishi mumkin).\n"
+            "Xodim ishga kelgach shu yerda o'zingiz tasdiqlang:",
             reply_markup=kb.probation_arrival_kb(pid),
         )
-        if not sent:
-            # Rahbarga yetib bormadi (botni bloklagan / ishga tushirmagan) — aks
-            # holda xodim abadiy «kutilmoqda»da qolib ketardi. HR o'zi tasdiqlaydi.
-            msg = await message.answer(
-                "⚠️ <b>Filial rahbariga xabar yetib bormadi</b> (botni bloklagan yoki "
-                "ishga tushirmagan bo'lishi mumkin).\n"
-                "Xodim ishga kelgach shu yerda o'zingiz tasdiqlang:",
-                reply_markup=kb.probation_arrival_kb(pid),
-            )
-            try:
-                await q.add_request_notice("prob_arrival", pid, message.chat.id,
-                                           msg.message_id)
-            except Exception:
-                pass
-    else:
-        title = (f"🔄 <b>Xodim ma'lumoti yangilandi ({meta['noun']})</b>"
-                 if in_list_before else f"{meta['emoji']} <b>Yangi xodim ({meta['noun']})</b>")
-        mgr_text = (
-            f"{title}\n\n"
-            f"👤 <b>{a.get('full_name')}</b>\n"
-            f"💼 Lavozim: {a.get('position') or a.get('vacancy_title')}\n"
-            f"🏢 Filial: {branch_name}\n"
-            f"📅 Ishga chiqadi: <b>{iso_to_display(start_iso)}</b>\n"
-            f"{period_info}"
-            f"📱 Telefon: {a.get('phone') or '-'}"
-            + ("" if in_list_before else "\n\nIltimos, shu kuni xodimni kutib oling.")
+        try:
+            await q.add_request_notice("prob_arrival", pid, message.chat.id, msg.message_id)
+        except Exception:
+            pass
+    if res["no_manager"]:
+        await message.answer("ℹ️ Bu filialga rahbar biriktirilmagani uchun xabar yuborilmadi.")
+    if res["channel_failed"]:
+        await message.answer(
+            "⚠️ Ariza maxfiy kanalga yuborilmadi. Bot kanalda administrator "
+            "ekanini va kanal ID to'g'ri ulanganini tekshiring (⚙️ Sozlamalar)."
         )
-        for tid in manager_ids:
-            await safe_send(bot, tid, mgr_text)
-        if not manager_ids:
-            await message.answer(
-                "ℹ️ Bu filialga rahbar biriktirilmagani uchun xabar yuborilmadi."
-            )
-
-    # Maxfiy kanalga yuborish (admin panelda ulangan bo'lsa). Boshidan qabulda
-    # qayta joylanmaydi — kanalda dublikat post bo'lmasin.
-    secret_channel = await q.get_setting("secret_channel")
-    if secret_channel and not reaccept:
-        period_hdr = ""
-        if end_iso:
-            period_hdr = (
-                f"\n{meta['emoji']} {meta['noun'].capitalize()}: "
-                f"<b>{iso_to_display(start_iso)} — {iso_to_display(end_iso)}</b>"
-            )
-        posted = await post_application_to_channel(
-            bot, secret_channel, a,
-            header=(
-                f"{meta['emoji']} <b>Qabul qilingan ariza — {meta['noun']}</b>\n"
-                f"👔 Qabul qildi: {me['full_name']}\n"
-                f"🏢 Filial: {branch_name}\n"
-                f"🎯 Rol: {ROLE_LABELS.get(new_role, new_role)}"
-                f"{period_hdr}"
-            ),
-        )
-        if not posted:
-            await message.answer(
-                "⚠️ Ariza maxfiy kanalga yuborilmadi. Bot kanalda administrator "
-                "ekanini va kanal ID to'g'ri ulanganini tekshiring (⚙️ Sozlamalar)."
-            )
-
-    # Nomzodlar kanalidagi post statusi qabul turiga qarab yangilanadi:
-    # «✅ Ishga qabul qilingan» / «🧪 Sinov muddatida» / «🎓 O'rganuvchi»
-    await update_application_channel(bot, a)
-
-    # Nomzodga xabar
-    if a.get("applicant_tg"):
-        period_cand = (
-            f"{meta['emoji']} {meta['noun'].capitalize()}: {period_days} kun "
-            f"({iso_to_display(start_iso)} — {iso_to_display(end_iso)})\n" if end_iso else ""
-        )
-        salary_cand = f"💰 Oylik: <b>{agreed_salary}</b>\n" if agreed_salary else ""
-        if in_list_before:
-            await safe_send(
-                bot, a["applicant_tg"],
-                "ℹ️ <b>Ma'lumotlaringiz yangilandi</b>\n\n"
-                f"Maqom: <b>{meta['noun']}</b>\n"
-                f"🏢 Filial: <b>{branch_name}</b>\n"
-                f"{period_cand}{salary_cand}"
-                "Menyuni yangilash uchun /start bosing.",
-                reply_markup=kb.main_menu(new_role),
-            )
-        elif defer:
-            # Rol/panel hali ochilmaydi — filial rahbari ishga kelganini
-            # tasdiqlagach ochiladi.
-            await safe_send(
-                bot, a["applicant_tg"],
-                f"🎉 <b>Tabriklaymiz!</b>\n\n"
-                f"«{a['vacancy_title']}» bo'yicha arizangiz ma'qullandi va siz "
-                f"<b>{meta['noun']}</b>ga qabul qilindingiz!\n"
-                f"🏢 Filial: <b>{branch_name}</b>\n"
-                f"📅 Ishga chiqasiz: <b>{iso_to_display(start_iso)}</b>\n"
-                f"{period_cand}{salary_cand}"
-                "\nIltimos, belgilangan kuni filialga boring. Filial rahbari "
-                "kelganingizni tasdiqlagach, sizga <b>panel ochiladi</b> va "
-                "xabar beriladi. 🌿",
-            )
-        else:
-            await safe_send(
-                bot, a["applicant_tg"],
-                f"🎉 <b>Tabriklaymiz!</b>\n\n"
-                f"«{a['vacancy_title']}» bo'yicha arizangiz ma'qullandi va siz "
-                f"<b>{meta['noun']}</b>ga qabul qilindingiz!\n"
-                f"🏢 Filial: <b>{branch_name}</b>\n"
-                f"📅 Ishga chiqasiz: <b>{iso_to_display(start_iso)}</b>\n"
-                f"{period_cand}{salary_cand}"
-                f"Sizga <b>{ROLE_LABELS.get(new_role, new_role)}</b> paneli ochildi.\n"
-                f"Yangilangan menyuni ko'rish uchun /start bosing.",
-                reply_markup=kb.main_menu(new_role),
-            )
 
 
 # ------- SINOV/O'RGANUVCHI: FILIAL RAHBARI «ISHGA KELDI»NI TASDIQLAYDI -------
@@ -1071,29 +885,22 @@ async def hr_salary_offer_send(message: Message, state: FSMContext, bot: Bot):
     amount = message.text.strip()
     data = await state.get_data()
     aid = data.get("sal_aid")
-    await state.clear()
-    a = await q.get_application(aid)
-    if not a:
-        await message.answer("Ariza topilmadi.")
-        return
-    await q.set_salary_offer(aid, amount, "hr")
     me = await actor(message.from_user.id)
-    await q.add_log(message.from_user.id, me["full_name"], "oylik_taklif", f"Ariza #{aid}: {amount}")
+    try:   # mantiq Mini App bilan umumiy (services/hiring.py)
+        res = await hiring.offer_salary(bot, me, message.from_user.id, aid, amount)
+    except ActionError as e:
+        if e.code == "invalid":
+            await message.answer(f"❗️ {esc(e.message)}")   # qayta yozsin — holat saqlanadi
+            return
+        await state.clear()
+        await message.answer(esc(e.message))
+        return
+    await state.clear()
     await message.answer(
-        f"📤 Oylik taklifi nomzodga yuborildi: <b>{amount}</b>\n"
+        f"📤 Oylik taklifi nomzodga yuborildi: <b>{esc(res['amount'])}</b>\n"
         "Nomzod tasdiqlashi yoki boshqa summa taklif qilishi mumkin."
     )
-    if a.get("applicant_tg"):
-        await safe_send(
-            bot, a["applicant_tg"],
-            "💰 <b>Oylik bo'yicha taklif</b>\n\n"
-            f"Hurmatli {a.get('full_name') or 'nomzod'}, HR bo'limi sizga "
-            f"<b>{amount}</b> oylik taklif qilmoqda.\n\n"
-            "Agar rozi bo'lsangiz «✅ Tasdiqlash», aks holda «✏️ Boshqa summa» "
-            "tugmasi orqali o'zingiz xohlagan summani yuboring.",
-            reply_markup=kb.candidate_salary_offer_kb(aid),
-        )
-    else:
+    if not res["has_tg"]:
         await message.answer("⚠️ Nomzodning Telegram akkaunti topilmadi, taklif yuborilmadi.")
 
 
@@ -1104,29 +911,21 @@ async def hr_salary_agree(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     aid = int(call.data.split(":")[1])
-    amount = await q.agree_salary(aid)
-    a = await q.get_application(aid)
     me = await actor(call.from_user.id)
-    await q.add_log(call.from_user.id, me["full_name"], "oylik_kelishildi", f"Ariza #{aid}: {amount}")
-    # Xodim profili mavjud bo'lsa — darhol oylikni yozamiz
-    if a:
-        profile = await q.get_employee_profile(a["user_id"])
-        if profile:
-            await q.update_monthly_salary(a["user_id"], amount)
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
+    try:   # atomik — ilovadagi «✅ Rozi» bilan bir vaqtda bosilsa ham bir marta
+        res = await hiring.agree_salary(bot, me, call.from_user.id, aid)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
+        return
     await call.message.answer(
-        f"✅ Oylik kelishildi: <b>{amount}</b> (ariza #{aid}).\n"
+        f"✅ Oylik kelishildi: <b>{esc(res['amount'])}</b> (ariza #{aid}).\n"
         "Qabul qilinganda ushbu oylik xodim profiliga yoziladi."
     )
     await call.answer("Kelishildi ✅")
-    if a and a.get("applicant_tg"):
-        await safe_send(
-            bot, a["applicant_tg"],
-            f"✅ HR bo'limi siz taklif qilgan oylikni tasdiqladi: <b>{amount}</b>.",
-        )
 
 
 # HR qarshi taklif beradi (boshqa summa)
@@ -1360,37 +1159,20 @@ async def probation_extend_finish(message: Message, state: FSMContext, bot: Bot)
     data = await state.get_data()
     await state.clear()
     pid = data.get("ext_pid")
-    p = await q.get_probation(pid) if pid else None
-    if not p:
+    if not pid:
         await message.answer("Yozuv topilmadi.")
         return
-    # Tugash sanasidan (yoki muddat o'tib ketgan bo'lsa — kechadan) N kun keyin
-    yesterday = add_days_iso(today_tk().isoformat(), -1)
-    base = max(p.get("end_date") or yesterday, yesterday)
-    new_end = add_days_iso(base, n)
-    try:
-        new_days = days_between_iso(p.get("start_date"), new_end) + 1
-    except Exception:
-        new_days = (p.get("days") or 15) + n
     me = await actor(message.from_user.id)
-    if not await q.probation_extend(pid, new_end, new_days, me["id"]):
-        await message.answer("⚠️ Bu yozuv endi uzaytirib bo'lmaydigan holatda.")
+    try:   # mantiq Mini App bilan umumiy (services/hiring.py)
+        res = await hiring.extend_probation(bot, me, message.from_user.id, pid, n)
+    except ActionError as e:
+        await message.answer(f"⚠️ {esc(e.message)}")
         return
-    await q.add_log(message.from_user.id, me["full_name"], "sinov_uzaytirildi",
-                    f"muddat #{pid} · +{n} kun · {new_end}")
-    p = await q.get_probation(pid)
     await message.answer(
         f"🔁 Muddat uzaytirildi: <b>+{n} kun</b>\n"
-        f"🏁 Yangi tugash sanasi: <b>{iso_to_display(new_end)}</b>"
+        f"🏁 Yangi tugash sanasi: <b>{res['end_date']}</b>"
     )
-    await _send_probation_card(message, p)
-    noun = "O'rganish" if p.get("kind") == "learner" else "Sinov"
-    if p.get("employee_tg"):
-        await safe_send(
-            bot, p["employee_tg"],
-            f"ℹ️ <b>{noun} muddatingiz uzaytirildi</b>\n\n"
-            f"🏁 Yangi tugash sanasi: <b>{iso_to_display(new_end)}</b>",
-        )
+    await _send_probation_card(message, res["probation"])
 
 
 @router.callback_query(F.data.startswith("probpassno:"))
@@ -1688,9 +1470,12 @@ async def app_comment_finish(message: Message, state: FSMContext):
     data = await state.get_data()
     aid = data.get("com_aid")
     await state.clear()
-    await q.set_application_comment(aid, message.text.strip())
     me = await actor(message.from_user.id)
-    await q.add_log(message.from_user.id, me["full_name"], "ariza_izoh", f"Ariza #{aid}")
+    try:   # Mini App bilan umumiy (services/hiring.py)
+        await hiring.set_comment(me, message.from_user.id, aid, message.text)
+    except ActionError as e:
+        await message.answer(f"⚠️ {esc(e.message)}")
+        return
     await message.answer(f"✅ Izoh saqlandi (Ariza #{aid}).")
 
 
@@ -2352,60 +2137,20 @@ async def dismissed_rehire_finish(message: Message, state: FSMContext, bot: Bot)
     await state.clear()
     did = data.get("dis_did")
     bid = data.get("dis_branch")
-    salary = message.text.strip()
-    rec = await q.get_dismissed_record(did)
-    if not rec or rec.get("rehired"):
-        await message.answer("⚠️ Yozuv topilmadi yoki allaqachon qaytarilgan.")
-        return
-    prof = rec.get("profile") or {}
-    role = rec.get("role") or prof.get("role") or ROLE_EMPLOYEE
-    uid = rec.get("user_id")
-    branch = await q.get_branch(bid)
     me = await actor(message.from_user.id)
-
-    # Rol + filialni tiklaymiz, so'ng profilni yangi maosh bilan qayta yaratamiz
-    if rec.get("tg_id"):
-        await q.set_role(rec["tg_id"], role, branch_id=bid)
-    await q.upsert_employee_profile(
-        uid, prof.get("application_id"), role, prof.get("position"),
-        branch_id=bid, monthly_salary=salary,
-        birth_date=prof.get("birth_date"), address=prof.get("address"),
-        work_hours=prof.get("work_hours"), rest_day=prof.get("rest_day"),
-        photo_file_id=prof.get("photo_file_id"), extra_info=prof.get("extra_info"),
-        since=prof.get("since"), education=prof.get("education"),
-        shift=prof.get("shift"), parent_phone=prof.get("parent_phone"),
-        passport_front=prof.get("passport_front"),
-        passport_back=prof.get("passport_back"),
-        diploma_file=prof.get("diploma_file"),
-    )
-    await q.mark_dismissed_rehired(did)
-    await q.add_hr_event(
-        "hired", user_id=uid, full_name=rec.get("full_name"), branch_id=bid,
-        details="Ishga qayta olindi", created_by=me["id"] if me else None,
-    )
-    await q.add_log(
-        message.from_user.id, me["full_name"] if me else "?",
-        "ishga_qayta_oldi",
-        f"{rec.get('full_name')} · {branch['name'] if branch else bid} · {salary}",
-    )
+    try:   # atomik, mantiq Mini App bilan umumiy (services/hiring.py)
+        res = await hiring.rehire(bot, me, message.from_user.id, did, bid, message.text)
+    except ActionError as e:
+        await message.answer(f"⚠️ {esc(e.message)}")
+        return
     await message.answer(
         "✅ <b>Ishga qayta olindi!</b>\n"
         "━━━━━━━━━━━━\n"
-        f"👤 Xodim: <b>{rec.get('full_name') or '-'}</b>\n"
-        f"🏢 Filial: <b>{branch['name'] if branch else '—'}</b>\n"
-        f"💼 Lavozim: {prof.get('position') or '-'}\n"
-        f"💰 Yangi maosh: <b>{salary}</b>",
+        f"👤 Xodim: <b>{esc(res['full_name'] or '-')}</b>\n"
+        f"🏢 Filial: <b>{esc(res['branch'])}</b>\n"
+        f"💼 Lavozim: {esc(res['position'] or '-')}\n"
+        f"💰 Yangi maosh: <b>{esc(res['salary'])}</b>",
     )
-    if rec.get("tg_id"):
-        await safe_send(
-            bot, rec["tg_id"],
-            "🎉 <b>Xush kelibsiz!</b>\n\n"
-            "Siz Gulnora Farm jamoasiga <b>qayta qabul qilindingiz</b>.\n"
-            f"🏢 Filial: <b>{branch['name'] if branch else '—'}</b>\n"
-            f"💰 Maosh: <b>{salary}</b>\n\n"
-            "Menyuni yangilash uchun /start bosing.",
-            reply_markup=kb.main_menu(role),
-        )
 
 
 @router.callback_query(F.data.startswith("ufset:"))
@@ -2478,16 +2223,19 @@ async def salary_start(call: CallbackQuery, state: FSMContext):
 async def salary_save(message: Message, state: FSMContext, bot: Bot):
     data = await state.get_data()
     uid = data.get("salary_user_id")
-    await state.clear()
-    await q.update_monthly_salary(uid, message.text.strip())
-    profile = await q.get_employee_profile(uid)
     me = await actor(message.from_user.id)
-    await q.add_log(message.from_user.id, me["full_name"], "oylik_belgilandi", f"{uid}: {message.text.strip()}")
+    try:   # mantiq Mini App bilan umumiy (services/hiring.py)
+        await hiring.set_monthly_salary(bot, me, message.from_user.id, uid, message.text)
+    except ActionError as e:
+        if e.code == "invalid":
+            await message.answer(f"❗️ {esc(e.message)}")   # qayta yozsin
+            return
+        await state.clear()
+        await message.answer(esc(e.message))
+        return
+    await state.clear()
+    profile = await q.get_employee_profile(uid)
     await message.answer("✅ Oylik saqlandi.\n\n" + employee_profile_text(profile))
-    await safe_send(
-        bot, profile["tg_id"],
-        f"💰 Sizning oyligingiz belgilandi: <b>{message.text.strip()}</b>."
-    )
 
 
 @router.callback_query(F.data.startswith("phfine:"))
@@ -2854,46 +2602,22 @@ async def interview_finish(message: Message, state: FSMContext, bot: Bot):
     data = await state.get_data()
     aid = data["int_aid"]
     me = await actor(message.from_user.id)
-    comment = message.text.strip()
-    iid = await q.add_interview(
-        aid, data["int_date"], data["int_time"], data["int_loc"],
-        comment, created_by=me["id"],
-    )
-    await q.set_application_status(aid, ST_INTERVIEW, handled_by=me["id"])
     await state.clear()
-    a = await q.get_application(aid)
-    # Kanaldagi post statusini «📅 Suhbatga chaqirilgan» ga yangilaymiz
-    await update_application_channel(bot, a)
-    await q.add_log(message.from_user.id, me["full_name"], "suhbat_belgilandi", f"Ariza #{aid}")
-
-    # Suhbat kanaliga (ulangan bo'lsa) nomzod kartochkasini joylaymiz
-    interview = await q.get_interview(iid)
-    int_channel = await q.get_setting("interview_channel")
-    channel_note = ""
-    if int_channel:
-        chat_id, msg_id = await post_interview_to_channel(bot, int_channel, interview, a)
-        if msg_id:
-            await q.set_interview_channel(iid, chat_id, msg_id)
-            channel_note = "\n🗣 Suhbat kanaliga joylandi."
-        else:
-            channel_note = ("\n⚠️ Suhbat kanaliga joylab bo'lmadi "
-                            "(botni kanalga admin qiling).")
+    try:   # mantiq Mini App bilan umumiy (services/hiring.py)
+        res = await hiring.invite_interview(
+            bot, me, message.from_user.id, aid, data.get("int_date"), data.get("int_time"),
+            data.get("int_loc"), message.text,
+        )
+    except ActionError as e:
+        await message.answer(f"⚠️ {esc(e.message)}")
+        return
+    channel_note = {
+        "posted": "\n🗣 Suhbat kanaliga joylandi.",
+        "failed": "\n⚠️ Suhbat kanaliga joylab bo'lmadi (botni kanalga admin qiling).",
+    }.get(res["channel"], "")
     await message.answer(
         f"✅ Suhbat belgilandi va nomzodga yuborildi (Ariza #{aid}).{channel_note}"
     )
-
-    if a.get("applicant_tg"):
-        extra = f"\n💬 Izoh: {comment}" if comment and comment != "-" else ""
-        await safe_send(
-            bot, a["applicant_tg"],
-            f"📅 <b>Sizni suhbatga taklif qilamiz!</b>\n\n"
-            f"💼 Vakansiya: {a['vacancy_title']}\n"
-            f"📆 Sana: {data['int_date']}\n"
-            f"🕐 Vaqt: {data['int_time']}\n"
-            f"📍 Manzil: {data['int_loc']}{extra}\n\n"
-            f"Iltimos, tasdiqlang yoki boshqa vaqt taklif qiling:",
-            reply_markup=kb.confirm_interview_kb(iid),
-        )
 
 
 # ---------------- VAKANSIYALAR (HR) ----------------
@@ -3710,21 +3434,14 @@ async def _mark_attendance(call: CallbackQuery, bot: Bot, attendance):
         await call.answer("⛔", show_alert=True)
         return
     iid = int(call.data.split(":")[1])
-    i = await q.get_interview(iid)
-    if not i:
-        await call.answer("Suhbat topilmadi.", show_alert=True)
-        return
-    await q.set_interview_attendance(iid, attendance)
     me = await actor(call.from_user.id)
-    await q.add_log(
-        call.from_user.id, me["full_name"], "suhbat_kelish",
-        f"#{iid}: {'keldi' if attendance == 'came' else 'kelmadi'}",
-    )
+    try:   # mantiq (kanal posti bilan) Mini App bilan umumiy (services/hiring.py)
+        await hiring.mark_interview(bot, me, call.from_user.id, iid, attendance)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
+        return
     i = await q.get_interview(iid)
     a = await q.get_application(i["application_id"])
-    # Kanaldagi postni yangilaymiz
-    if a:
-        await update_interview_channel(bot, i, a)
     # Tugmalarni yangilash (Keldi bosilsa keyingi bosqich chiqadi)
     try:
         await call.message.edit_reply_markup(
@@ -3812,19 +3529,16 @@ async def app_message_send(message: Message, state: FSMContext, bot: Bot):
     tg = data.get("msg_tg")
     aid = data.get("msg_aid")
     await state.clear()
-    if not tg:
+    if not tg or not aid:
         await message.answer("Sessiya tugagan. Qaytadan urinib ko'ring.")
         return
-    ok = await safe_send(
-        bot, tg,
-        f"✉️ <b>Gulnora Farm HR xabari</b> (ariza #{aid}):\n\n{message.text.strip()}",
-    )
     me = await actor(message.from_user.id)
-    await q.add_log(message.from_user.id, me["full_name"], "nomzodga_xabar", f"#{aid}")
-    await message.answer(
-        "✅ Xabar nomzodga yuborildi." if ok
-        else "❌ Yuborib bo'lmadi (nomzod botni bloklagan bo'lishi mumkin)."
-    )
+    try:   # matn ekranlanadi; Mini App bilan umumiy (services/hiring.py)
+        await hiring.message_candidate(bot, me, message.from_user.id, aid, message.text)
+    except ActionError as e:
+        await message.answer(f"❌ {esc(e.message)}")
+        return
+    await message.answer("✅ Xabar nomzodga yuborildi.")
 
 
 # ---------------- EXCEL EKSPORT ----------------

@@ -24,7 +24,7 @@ from api.routers import miniapp as base
 from api.routers.miniapp import PANEL_SECTIONS, _http_error, _rate_limit, current_user
 from database import queries as q
 from database.db import ROLE_ADMIN
-from services import admin_panel, director, finance, hr_panel, it_panel, tech_panel
+from services import admin_panel, director, finance, hiring, hr_panel, it_panel, tech_panel
 from services import manager as mgr
 from services.manager import ActionError
 
@@ -122,6 +122,8 @@ class NameBody(BaseModel):
 
 class FinishBody(BaseModel):
     cost: Optional[str] = Field(None, max_length=30)
+    photo: Optional[str] = Field(None, max_length=base.MAX_UPLOAD_B64,
+                                 description="Natija rasmi, base64 (ixtiyoriy, maks. 8 MB)")
 
 
 class RateBody(BaseModel):
@@ -287,6 +289,154 @@ async def hr_application_reject(aid: int, body: AppRejectBody, me=section("hr"))
                                                      reason=body.reason)))
 
 
+# ---------- Arizadan ishga qabulgacha (services/hiring.py — bot bilan umumiy) ----------
+class InterviewBody(BaseModel):
+    date: str = Field(..., max_length=40)
+    time: str = Field(..., max_length=20)
+    location: str = Field(..., max_length=300)
+    comment: Optional[str] = Field(None, max_length=1000)
+
+
+class AttendanceBody(BaseModel):
+    came: bool
+
+
+class AmountBody(BaseModel):
+    amount: str = Field(..., max_length=100)
+
+
+class TextBody(BaseModel):
+    text: str = Field(..., max_length=3500)
+
+
+class AcceptBody(BaseModel):
+    kind: str = Field(..., max_length=10)
+    branch_id: Optional[int] = None
+    start_date: str = Field(..., max_length=20)
+    shift: int = Field(..., ge=0, le=10)
+    days: Optional[int] = Field(None, ge=1, le=365)
+    reaccept: bool = False
+
+
+class DaysBody(BaseModel):
+    days: int = Field(..., ge=1, le=365)
+
+
+class RehireBody(BaseModel):
+    branch_id: int
+    salary: str = Field(..., max_length=100)
+
+
+class SalaryBody(BaseModel):
+    value: str = Field(..., max_length=100)
+    action: str = Field("set", max_length=10)
+
+
+@router.post("/hr/applications/{aid}/wait", summary="HR: ⏳ kutuvchilar bazasiga qo'shish")
+async def hr_application_wait(aid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.wait_application(_bot(), me["user"], me["tg"], aid)))
+
+
+@router.post("/hr/applications/{aid}/interview", summary="HR: 📅 suhbatga chaqirish")
+async def hr_application_interview(aid: int, body: InterviewBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.invite_interview(_bot(), me["user"], me["tg"], aid, body.date,
+                                                 body.time, body.location, body.comment)))
+
+
+@router.post("/hr/interviews/{iid}/attendance", summary="HR: suhbatga ✅ keldi / ❌ kelmadi")
+async def hr_interview_attendance(iid: int, body: AttendanceBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.mark_interview(_bot(), me["user"], me["tg"], iid,
+                                               "came" if body.came else "absent")))
+
+
+@router.post("/hr/applications/{aid}/salary-offer", summary="HR: 💰 nomzodga oylik taklifi")
+async def hr_application_salary_offer(aid: int, body: AmountBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.offer_salary(_bot(), me["user"], me["tg"], aid, body.amount)))
+
+
+@router.post("/hr/applications/{aid}/salary-agree",
+             summary="HR: nomzod taklif qilgan oylikka ✅ rozi bo'lish")
+async def hr_application_salary_agree(aid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.agree_salary(_bot(), me["user"], me["tg"], aid)))
+
+
+@router.post("/hr/applications/{aid}/accept",
+             summary="HR: ✅ ishga / 🧪 sinovga / 🎓 o'rganuvchi qabul (yoki 🔄 boshidan)")
+async def hr_application_accept(aid: int, body: AcceptBody, me=section("hr")):
+    _write(me)
+    res = await _act(hiring.accept_application(
+        _bot(), me["user"], me["tg"], aid, body.kind, branch_id=body.branch_id,
+        start_date=body.start_date, shift=body.shift, days=body.days, reaccept=body.reaccept))
+    return ok(res)
+
+
+@router.post("/hr/applications/{aid}/comment", summary="HR: 📝 ichki izoh")
+async def hr_application_comment(aid: int, body: TextBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.set_comment(me["user"], me["tg"], aid, body.text)))
+
+
+@router.post("/hr/applications/{aid}/favorite", summary="HR: ⭐ saralanganlarga qo'shish / olish")
+async def hr_application_favorite(aid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.toggle_favorite(me["user"], aid)))
+
+
+@router.post("/hr/applications/{aid}/message", summary="HR: 💬 nomzodga xabar")
+async def hr_application_message(aid: int, body: TextBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.message_candidate(_bot(), me["user"], me["tg"], aid,
+                                                  body.text)))
+
+
+@router.post("/hr/applications/{aid}/send-card",
+             summary="HR: ariza kartochkasi + rezyumeni bot chatiga yuborish")
+async def hr_application_send_card(aid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.send_application_card(_bot(), me["user"], me["tg"], aid)))
+
+
+@router.post("/hr/probations/{pid}/extend", summary="HR: 🔁 sinov muddatini uzaytirish")
+async def hr_probation_extend(pid: int, body: DaysBody, me=section("hr")):
+    _write(me)
+    res = await _act(hiring.extend_probation(_bot(), me["user"], me["tg"], pid, body.days))
+    return ok({"id": pid, "added": res["added"], "end_date": res["end_date"],
+               "probation": res["brief"]})
+
+
+@router.post("/hr/dismissed/{did}/rehire", summary="HR: ♻️ ishga qayta olish")
+async def hr_dismissed_rehire(did: int, body: RehireBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.rehire(_bot(), me["user"], me["tg"], did, body.branch_id,
+                                       body.salary)))
+
+
+@router.post("/hr/employees/{uid}/salary", summary="HR: 💰 oylik belgilash")
+async def hr_employee_salary(uid: int, body: SalaryBody, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.set_monthly_salary(_bot(), me["user"], me["tg"], uid,
+                                                   body.value)))
+
+
+@router.post("/hr/employees/{uid}/documents",
+             summary="HR: 🪪 pasport/diplomni bot chatiga yuborish (maxfiy)")
+async def hr_employee_documents(uid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.send_employee_documents(_bot(), me["user"], me["tg"], uid)))
+
+
+@router.post("/hr/staff-regs/{rid}/documents",
+             summary="HR: 🪪 xodim so'rovidagi hujjatlarni bot chatiga yuborish")
+async def hr_staff_reg_documents(rid: int, me=section("hr")):
+    _write(me)
+    return ok(await _act(hiring.send_staff_reg_documents(_bot(), me["user"], me["tg"], rid)))
+
+
 @router.get("/hr/manager-requests", summary="HR: rahbar so'rovlari (xodim kerak / texnik)")
 async def hr_manager_requests(status: str = "new", me=section("hr")):
     return ok(await _act(hr_panel.manager_requests(status)))
@@ -385,6 +535,15 @@ async def finance_salary_send(uid: int, me=section("finance")):
     return ok({"sent": True})
 
 
+@router.post("/finance/employees/{uid}/salary/set",
+             summary="Moliya: 💰 oylik belgilash / ⬆️ oshirish")
+async def finance_salary_set(uid: int, body: SalaryBody, me=section("finance")):
+    _write(me)
+    action = "raise" if body.action == "raise" else "set"
+    return ok(await _act(hiring.set_monthly_salary(_bot(), me["user"], me["tg"], uid,
+                                                   body.value, action=action)))
+
+
 @router.get("/finance/advances", summary="Moliya: avans oluvchilar (karta yashirin)")
 async def finance_advances(me=section("finance")):
     return ok(await finance.advances())
@@ -476,6 +635,13 @@ async def director_employees(q_: Optional[str] = Query(None, alias="q", max_leng
 @router.get("/director/employees/{uid}", summary="Direktor: xodim profili")
 async def director_employee(uid: int, me=section("director")):
     return ok(await _act(director.profile(me["user"], uid)))
+
+
+@router.post("/director/employees/{uid}/documents",
+             summary="Direktor: 🪪 pasport/diplomni bot chatiga yuborish (o'z filiallari)")
+async def director_employee_documents(uid: int, me=section("director")):
+    _write(me)
+    return ok(await _act(hiring.send_employee_documents(_bot(), me["user"], me["tg"], uid)))
 
 
 @router.get("/director/fines", summary="Direktor: jarimalar holati (faqat ko'rish)")
@@ -650,9 +816,30 @@ async def tech_finish(tid: int, body: FinishBody, me=section("tech")):
         cost = tech_panel.parse_cost(body.cost)
     except ActionError as e:
         raise _http_error(e)
-    task = await _act(tech_panel.finish(_bot(), me["user"], tid, cost=cost))
+    file_id = None
+    if body.photo:
+        # Avval holat tekshiriladi — yopilgan topshiriq uchun rasm Telegramga yuklanmasin
+        task = await q.get_tech_task(tid)
+        if (not task or task.get("status") != "in_progress"
+                or task.get("tech_user_id") != me["user"]["id"]):
+            raise ApiError(409, "handled", "Yakunlab bo'lmadi (ish holati o'zgargan yoki "
+                                           "sizniki emas).")
+        _rate_limit(me["tg"], "upload")
+        raw = base.decode_image(body.photo)
+        file_id = await base._store_file(me["tg"], raw, "natija.jpg", as_photo=True)
+    task = await _act(tech_panel.finish(_bot(), me["user"], tid, cost=cost,
+                                        result_file_id=file_id,
+                                        result_file_type="photo" if file_id else None))
     return ok(tech_panel.task_brief(task, for_admin=me["user"].get("role") == ROLE_ADMIN,
                                     viewer_id=me["user"]["id"]))
+
+
+@router.post("/tech/tasks/{tid}/media",
+             summary="📎 Topshiriq rasmi/videosi va natija rasmini bot chatiga yuborish")
+async def tech_task_media(tid: int, me=Depends(current_user)):
+    # Bo'lim ruxsati emas: texnik (o'z / yangi), HR, admin yoki so'rovchi rahbar (servisda)
+    _write(me)
+    return ok(await _act(hiring.send_tech_media(_bot(), me["user"], me["tg"], tid)))
 
 
 @router.post("/tech/tasks/{tid}/rate", summary="Rahbar/Admin: ⭐ texnik ishini baholash")

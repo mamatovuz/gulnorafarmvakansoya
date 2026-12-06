@@ -248,21 +248,25 @@ async def acc_raise_start(call: CallbackQuery, state: FSMContext):
 
 @router.message(AccForm.salary, F.text)
 async def acc_salary_save(message: Message, state: FSMContext, bot: Bot):
+    from services.hiring import set_monthly_salary
+    from services.manager import ActionError
+    from utils import esc
     data = await state.get_data()
     uid = data.get("acc_uid")
-    await state.clear()
-    value = message.text.strip()
-    await q.update_monthly_salary(uid, value)
     me = await q.get_user(message.from_user.id)
-    action = "oylik_oshirdi" if data.get("acc_action") == "raise" else "oylik_belgiladi"
-    await q.add_log(message.from_user.id, me["full_name"], action, f"user#{uid} -> {value}")
-    await message.answer(f"✅ Oylik yangilandi: <b>{value}</b>")
-    profile = await q.get_employee_profile(uid)
-    if profile and profile.get("tg_id"):
-        await safe_send(
-            bot, profile["tg_id"],
-            f"💰 Sizning oyligingiz yangilandi: <b>{value}</b>",
-        )
+    action = "raise" if data.get("acc_action") == "raise" else "set"
+    try:   # mantiq Mini App bilan umumiy (services/hiring.py)
+        res = await set_monthly_salary(bot, me, message.from_user.id, uid, message.text,
+                                       action=action)
+    except ActionError as e:
+        if e.code == "invalid":
+            await message.answer(f"❗️ {esc(e.message)}")   # qayta yozsin
+            return
+        await state.clear()
+        await message.answer(esc(e.message))
+        return
+    await state.clear()
+    await message.answer(f"✅ Oylik yangilandi: <b>{esc(res['monthly_salary'])}</b>")
 
 
 # ================= OYLIKDAN FOIZ KESISH =================

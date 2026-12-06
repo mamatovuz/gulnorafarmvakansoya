@@ -269,16 +269,16 @@ def test_finalize_accept_falls_back_to_hr_when_manager_unreachable(env):
     async def no_manager_delivery(*a, **kw):
         return 0
 
-    import handlers.hr as hrmod
-    orig = hrmod.broadcast_request
-    hrmod.broadcast_request = no_manager_delivery
+    import services.hiring as hiring_mod   # qabul mantig'i — umumiy servisda
+    orig = hiring_mod.broadcast_request
+    hiring_mod.broadcast_request = no_manager_delivery
     try:
         msg = FakeMessage(HR_TG)
-        me = {"id": 7001, "full_name": "HR Xodimi"}
+        me = {"id": 7001, "full_name": "HR Xodimi", "role": "hr"}
         env.portal.call(lambda: hr._finalize_accept(
             bot, msg, me, 401, 71, "2026-10-20", "trial", shift="🌞 Ertalabgi smena"))
     finally:
-        hrmod.broadcast_request = orig
+        hiring_mod.broadcast_request = orig
     fallback = [a for a in msg.answers if "yetib bormadi" in a["text"]]
     assert fallback, [a["text"] for a in msg.answers]
     assert any(b.startswith("probarr:ok:") for b in buttons(fallback[0]["markup"]))

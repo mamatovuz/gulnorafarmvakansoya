@@ -36,7 +36,7 @@
       kEmployees: "Xodimlar", kMgrReq: "Rahbar so'rovlari",
       regsNew: "Yangi", regsHandled: "Ko'rib chiqilgan", regsMissing: "Ro'yxatda yo'q",
       approveRegQ: "{0} xodim sifatida tasdiqlansinmi? Unga panel ochiladi.",
-      hasDocs: "📎 Pasport/diplom bor — botdagi «🪪 Hujjatlar» tugmasi orqali ko'riladi.",
+      docsToBot: "🪪 Hujjatlarni botga", docsSent: "Hujjatlar bot chatingizga yuborildi ✅ ({0} ta fayl)", docsFailed: "Hujjatni ko'rsatib bo'lmadi — bot chatingizdagi xabarga qarang ⚠️",
       reqHours: "🕒 Ish vaqti", reqTransfer: "🏢 Filial almashtirish", reqRaise: "💸 Maosh", reqDayoff: "🔄 Dam olish kuni",
       now: "Hozir", wants: "So'raydi", offerPh: "Taklif summasi (masalan 4 500 000)", offer: "Taklif berish",
       approveRaiseQ: "{0} ga so'ralgan {1} maosh tasdiqlansinmi?",
@@ -44,14 +44,57 @@
       approveTransferQ: "{0} — {1} filialiga o'tkazilsinmi?",
       appsNew: "🆕 Yangi", appsInterview: "📅 Suhbat", appsWaiting: "⏳ Kutuv", appsAccepted: "✅ Qabul", appsRejected: "❌ Rad",
       appRejectHint: "Nomzodga qanday javob yuborilsin?", ownReason: "✍️ O'z sababim", rejectQ: "Ariza rad etilsinmi? Nomzodga javob yuboriladi.",
-      appBotNote: "Qabul qilish, suhbat va oylik kelishuvi — botda.",
+      // 📄 Ariza sahifasi (bot kartochkasidagi barcha amallar)
+      pipeNew: "Ariza", pipeInterview: "Suhbat", pipeSalary: "Oylik", pipeAccepted: "Qabul",
+      decideTitle: "Qaror", decideHint: "Amalni tanlang — kerakli forma shu yerda ochiladi.",
+      aHire: "Ishga", aTrial: "Sinovga", aLearner: "O'rganuvchi", aInterview: "Suhbat", aReschedule: "Qayta suhbat",
+      aWait: "Kutish", aReject: "Rad etish", aReaccept: "Boshidan qabul qilish",
+      secInfo: "Nomzod ma'lumotlari", secInterview: "Suhbat", secSalary: "Oylik kelishuvi", secNote: "HR izohi",
+      secPresence: "Ishga chiqish", secTools: "Qo'shimcha",
+      favAdd: "Saralanganlarga qo'shish", favOn: "Saralangan", favAdded: "Saralanganlarga qo'shildi ⭐",
+      favRemoved: "Saralanganlardan olindi",
+      toBot: "📨 Kartochkani botga", toBotOk: "Kartochka bot chatingizga yuborildi ✅",
+      msgCand: "💬 Nomzodga xabar", msgPh: "Nomzodga yuboriladigan xabar…", msgSent: "Xabar nomzodga yuborildi ✅",
+      noTg: "Nomzod bot orqali yozilmagan — unga bot xabari yetib bormaydi.",
+      commentPh: "Ichki izoh — nomzod ko'rmaydi", commentSave: "📝 Saqlash", noComment: "Hozircha izoh yo'q.",
+      edit: "✏️ Tahrirlash",
+      ivDate: "Sana", ivTime: "Vaqt", ivPlace: "Manzil", ivPlacePh: "Masalan: Bosh ofis, 2-qavat",
+      ivPlaceReq: "Suhbat manzilini yozing.", ivComment: "Izoh (ixtiyoriy)", ivCommentPh: "Masalan: pasportingizni olib keling",
+      ivSend: "📅 Taklifnoma yuborish", ivSent: "Suhbatga taklif yuborildi ✅", ivChannelFail: "kanalga joylab bo'lmadi ⚠️",
+      ivAnswer: "Nomzod javobi", ivCame: "✅ Keldi", ivAbsent: "❌ Kelmadi", ivMarked: "Belgilandi ✅",
+      today: "Bugun", tomorrowD: "Ertaga", dayAfter: "Indinga",
+      salNone: "Hali taklif berilmagan.", salHr: "Siz taklif qildingiz: {0} — nomzod javobi kutilmoqda.",
+      salCand: "Nomzod taklifi: {0}", salAgreed: "Kelishildi: {0}", salYourTurn: "Navbat sizda",
+      salOfferPh: "Masalan: 4 500 000 so'm", salOffer: "💰 Taklif yuborish", salNewOffer: "✏️ Boshqa summa",
+      salAgree: "✅ Rozi bo'lish", salAgreeQ: "Nomzod taklif qilgan {0} ga rozimisiz? Nomzodga xabar boradi.",
+      salAgreedOk: "Oylik kelishildi ✅", salOfferOk: "Taklif nomzodga yuborildi ✅",
+      savedNoTg: "Saqlandi, lekin nomzodga xabar yetmadi ⚠️",
+      waitQ: "Ariza kutuvchilar bazasiga qo'shilsinmi? Nomzodga xabar boradi.", waitOk: "Kutuv ro'yxatiga qo'shildi ⏳",
+      acKind: "Qabul turi", acStart: "Ishga chiqish sanasi", acShift: "Smena", acDays: "O'rganish muddati",
+      acTrialNote: "🧪 Sinov muddati — {0} kun. Tugashiga yaqin eslatma keladi.",
+      acHireNote: "✅ Doimiy xodim sifatida qabul qilinadi.", acLearnerNote: "🎓 O'rganuvchi — muddatini quyida tanlang.",
+      acConfirm: "✅ Qabul qilish", acQ: "{0} — «{1}». Tasdiqlaysizmi? Nomzod va filial rahbariga xabar boradi.",
+      acPickShift: "Smenani tanlang.", acPickDate: "Sanani tanlang.", acPickDays: "Kun sonini kiriting (1–365).",
+      acDone: "{0} — bajarildi", acRole: "Panel", acSalary: "Oylik", acPeriod: "Muddat", acEnd: "Tugash sanasi",
+      acMgrUnreached: "Filial rahbariga xabar yetmadi — «Ishga keldi?» so'rovi bot chatingizga yuborildi.",
+      acNoMgr: "Bu filialda rahbar yo'q — ishga kelganini «🧪 Sinov» bo'limida o'zingiz tasdiqlaysiz.",
+      acChannelFail: "Kanaldagi post yangilanmadi ⚠️",
+      reacceptHint: "Xato kiritilgan bo'lsa — turini, filialini, sanasini yoki smenasini qaytadan belgilang.",
+      toProbation: "🧪 Sinov bo'limiga o'tish",
       probSoon: "⚠️ Yaqinda tugaydi", probActive: "🟢 Sinovda", probAwaiting: "⏳ Ishga kelishi kutilmoqda", probEnded: "🏁 Tugagan",
       permanent: "✅ Doimiy qilish", permanentQ: "{0} doimiy xodim qilinsinmi?", nudge: "🔔 Rahbarga eslatish",
       arrived: "✅ Ishga keldi", notArrived: "❌ Kelmadi", arrivedQ: "{0} ishga keldi deb tasdiqlansinmi? Xodimlar ro'yxatiga qo'shiladi.",
-      notArrivedQ: "{0} ishga kelmadi deb belgilansinmi?", extendBot: "Muddatni uzaytirish — botda.",
+      notArrivedQ: "{0} ishga kelmadi deb belgilansinmi?",
+      extend: "🔁 Uzaytirish", extendDays: "Necha kunga uzaytiramiz?",
+      extendQ: "{0} — muddat yana {1} kunga uzaytirilsinmi? Xodimga xabar boradi.", extendOk: "Uzaytirildi: {0} gacha ✅",
+      daysN: "{0} kun", customDays: "Boshqa son",
       manage: "🛠 O'zgartirish", role: "Rol", status: "Maqom", changeRole: "Rolni saqlash", changeStatus: "Maqomni saqlash",
       changeBranch: "Filialni saqlash", roleQ: "Rol «{0}» ga o'zgartirilsinmi?", branchQ: "Xodim «{0}» filialiga ko'chirilsinmi?",
-      dismissedAt: "Bo'shatilgan", reason: "Sabab", rehireBot: "Ishga qayta olish — botda.",
+      dismissedAt: "Bo'shatilgan", reason: "Sabab",
+      rehire: "♻️ Qayta olish", rehireGo: "♻️ Ishga qayta olish", rehireSalary: "Oylik", salaryReq: "Oylikni kiriting.",
+      rehireQ: "{0} qayta ishga olinsinmi? Filial: {1}.", rehireOk: "{0} qayta ishga olindi ✅",
+      salarySet: "💰 Oylik belgilash", salaryChange: "✏️ Oylikni o'zgartirish", salaryPh: "Masalan: 4 500 000",
+      salaryQ: "{0} oyligi «{1}» qilib belgilansinmi? Xodimga xabar boradi.", salarySaved: "Oylik saqlandi ✅",
       // Moliya
       tControl: "⚖️ Nazorat", tDigest: "🗓 10 kunlik", tSalary: "🧮 Yakuniy oylik", tAdvance: "💵 Avans", tReports: "📑 Hisobotlar",
       curMonth: "Shu oy", allTime: "Barcha davr", stPending: "⏳ Kutilmoqda", stExecuted: "✅ Ijro etilgan", stCancelled: "🚫 Bekor",
@@ -59,7 +102,7 @@
       cancelPh: "Bekor qilish sababi (kamida 3 harf)", writtenBy: "Yozgan", olderPending: "Oldingi davrlardan kutilayotgan: {0} ta · {1}",
       executeAll: "✅ Hammasini ijro etish", executeAllQ: "{0} ning shu davrdagi kutilayotgan jarimalari ijro etilsinmi?",
       inProgress: "davom etmoqda", salaryBase: "Asosiy oylik", dFines: "Jarimalar", dAdvance: "Olingan avans",
-      dMedicines: "Dorilar", dKpi: "KPI kesish", finalSalary: "Qo'lga tegadigan oylik", noSalary: "Oylik belgilanmagan — botdagi «💰 Oylik belgilash» orqali kiriting.",
+      dMedicines: "Dorilar", dKpi: "KPI kesish", finalSalary: "Qo'lga tegadigan oylik", noSalary: "Oylik hali belgilanmagan — quyida kiriting.",
       sendToEmp: "📨 Hisobotni xodimga yuborish", sendToEmpQ: "Oylik hisoboti {0} ga yuborilsinmi?",
       advNone: "HR bo'limi hali avans ro'yxatini yubormagan.", payDate: "To'lov sanasi", sendXlsx: "📨 Excel'ni chatga yuborish",
       cardHidden: "Karta raqami to'liq — Excel faylda (botga yuboriladi).",
@@ -92,7 +135,8 @@
       tNew: "🆕 Yangi", tActive: "🔧 Jarayonda", tDone: "✅ Bajarilgan", tCancelled: "🚫 Bekor",
       accept: "🤝 Qabul qilish", tomorrow: "🕗 Ertaga", start: "▶️ Boshladim", finish: "✅ Tugatdim",
       costPh: "Xarajat, so'm (ixtiyoriy)", finishQ: "Topshiriq #{0} bajarildi deb belgilansinmi? Rahbarga baholash so'rovi boradi.",
-      mediaBot: "📎 Rasm/video — botdagi kartochkada.", resultBot: "Natija rasmi — botda yuboriladi (ixtiyoriy).",
+      mediaToBot: "📎 Rasm/videoni botga", mediaSent: "Bot chatingizga yuborildi ✅",
+      resultPhoto: "📷 Natija rasmi (ixtiyoriy)", photoRemove: "O'chirish",
       rate: "⭐ Baholash", reviewPh: "Otziv (ixtiyoriy)", rateQ: "{0} yulduz bilan baholansinmi?", deadline: "Muddat",
       urgent: "🚨 Shoshilinch", manager: "Rahbar", tech: "Texnik", cost: "Xarajat",
       // Menyu plitkalari izohlari
@@ -148,7 +192,7 @@
       kEmployees: "Сотрудники", kMgrReq: "Запросы руководителей",
       regsNew: "Новые", regsHandled: "Рассмотренные", regsMissing: "Нет в списке",
       approveRegQ: "Подтвердить {0} как сотрудника? Ему откроется панель.",
-      hasDocs: "📎 Есть паспорт/диплом — смотрите кнопкой «🪪 Hujjatlar» в боте.",
+      docsToBot: "🪪 Документы в бот", docsSent: "Документы отправлены в чат бота ✅ (файлов: {0})", docsFailed: "Не удалось показать документы — смотрите сообщение в чате бота ⚠️",
       reqHours: "🕒 Рабочее время", reqTransfer: "🏢 Смена филиала", reqRaise: "💸 Зарплата", reqDayoff: "🔄 Выходной",
       now: "Сейчас", wants: "Просит", offerPh: "Сумма предложения (например 4 500 000)", offer: "Предложить",
       approveRaiseQ: "Утвердить {0} запрошенную зарплату {1}?",
@@ -156,21 +200,62 @@
       approveTransferQ: "{0} — перевести в филиал {1}?",
       appsNew: "🆕 Новые", appsInterview: "📅 Собеседование", appsWaiting: "⏳ Резерв", appsAccepted: "✅ Приняты", appsRejected: "❌ Отказ",
       appRejectHint: "Какой ответ отправить кандидату?", ownReason: "✍️ Своя причина", rejectQ: "Отклонить анкету? Кандидату будет отправлен ответ.",
-      appBotNote: "Приём, собеседование и согласование зарплаты — в боте.",
+      pipeNew: "Анкета", pipeInterview: "Собеседование", pipeSalary: "Зарплата", pipeAccepted: "Приём",
+      decideTitle: "Решение", decideHint: "Выберите действие — нужная форма откроется здесь же.",
+      aHire: "На работу", aTrial: "Испытание", aLearner: "Стажёр", aInterview: "Собеседование", aReschedule: "Перенести",
+      aWait: "В ожидание", aReject: "Отклонить", aReaccept: "Принять заново",
+      secInfo: "Данные кандидата", secInterview: "Собеседование", secSalary: "Согласование зарплаты", secNote: "Заметка HR",
+      secPresence: "Выход на работу", secTools: "Дополнительно",
+      favAdd: "В избранное", favOn: "В избранном", favAdded: "Добавлено в избранное ⭐", favRemoved: "Убрано из избранного",
+      toBot: "📨 Карточку в бот", toBotOk: "Карточка отправлена в чат бота ✅",
+      msgCand: "💬 Сообщение кандидату", msgPh: "Текст сообщения кандидату…", msgSent: "Сообщение отправлено кандидату ✅",
+      noTg: "Кандидат подал анкету не через бот — сообщение бота до него не дойдёт.",
+      commentPh: "Внутренняя заметка — кандидат не видит", commentSave: "📝 Сохранить", noComment: "Заметок пока нет.",
+      edit: "✏️ Изменить",
+      ivDate: "Дата", ivTime: "Время", ivPlace: "Место", ivPlacePh: "Например: главный офис, 2 этаж",
+      ivPlaceReq: "Укажите место собеседования.", ivComment: "Комментарий (необязательно)", ivCommentPh: "Например: возьмите паспорт",
+      ivSend: "📅 Отправить приглашение", ivSent: "Приглашение отправлено ✅", ivChannelFail: "не удалось опубликовать в канале ⚠️",
+      ivAnswer: "Ответ кандидата", ivCame: "✅ Пришёл", ivAbsent: "❌ Не пришёл", ivMarked: "Отмечено ✅",
+      today: "Сегодня", tomorrowD: "Завтра", dayAfter: "Послезавтра",
+      salNone: "Предложения ещё не было.", salHr: "Вы предложили: {0} — ждём ответа кандидата.",
+      salCand: "Предложение кандидата: {0}", salAgreed: "Согласовано: {0}", salYourTurn: "Ваш ход",
+      salOfferPh: "Например: 4 500 000 сум", salOffer: "💰 Отправить предложение", salNewOffer: "✏️ Другая сумма",
+      salAgree: "✅ Согласиться", salAgreeQ: "Согласиться на {0}, предложенные кандидатом? Кандидат получит сообщение.",
+      salAgreedOk: "Зарплата согласована ✅", salOfferOk: "Предложение отправлено кандидату ✅",
+      savedNoTg: "Сохранено, но сообщение кандидату не доставлено ⚠️",
+      waitQ: "Добавить анкету в базу ожидания? Кандидат получит сообщение.", waitOk: "Добавлено в ожидание ⏳",
+      acKind: "Тип приёма", acStart: "Дата выхода", acShift: "Смена", acDays: "Срок обучения",
+      acTrialNote: "🧪 Испытательный срок — {0} дн. Перед окончанием придёт напоминание.",
+      acHireNote: "✅ Принимается как постоянный сотрудник.", acLearnerNote: "🎓 Стажёр — выберите срок ниже.",
+      acConfirm: "✅ Принять", acQ: "{0} — «{1}». Подтверждаете? Кандидат и руководитель филиала получат сообщение.",
+      acPickShift: "Выберите смену.", acPickDate: "Выберите дату.", acPickDays: "Укажите число дней (1–365).",
+      acDone: "{0} — готово", acRole: "Панель", acSalary: "Зарплата", acPeriod: "Срок", acEnd: "Дата окончания",
+      acMgrUnreached: "Руководителю филиала сообщение не дошло — запрос «Вышел на работу?» отправлен в ваш чат бота.",
+      acNoMgr: "В этом филиале нет руководителя — выход на работу подтвердите сами в разделе «🧪 Испытание».",
+      acChannelFail: "Пост в канале не обновлён ⚠️",
+      reacceptHint: "Если что-то указано неверно — заново выберите тип, филиал, дату или смену.",
+      toProbation: "🧪 Перейти в раздел испытания",
       probSoon: "⚠️ Скоро заканчивается", probActive: "🟢 На испытании", probAwaiting: "⏳ Ожидают выхода", probEnded: "🏁 Завершён",
       permanent: "✅ Сделать постоянным", permanentQ: "Сделать {0} постоянным сотрудником?", nudge: "🔔 Напомнить руководителю",
       arrived: "✅ Вышел", notArrived: "❌ Не вышел", arrivedQ: "Подтвердить выход {0}? Сотрудник будет добавлен в список.",
-      notArrivedQ: "Отметить, что {0} не вышел?", extendBot: "Продление срока — в боте.",
+      notArrivedQ: "Отметить, что {0} не вышел?",
+      extend: "🔁 Продлить", extendDays: "На сколько дней продлить?",
+      extendQ: "{0} — продлить срок ещё на {1} дн.? Сотрудник получит сообщение.", extendOk: "Продлено до {0} ✅",
+      daysN: "{0} дн.", customDays: "Другое число",
       manage: "🛠 Изменить", role: "Роль", status: "Статус", changeRole: "Сохранить роль", changeStatus: "Сохранить статус",
       changeBranch: "Сохранить филиал", roleQ: "Изменить роль на «{0}»?", branchQ: "Перевести сотрудника в филиал «{0}»?",
-      dismissedAt: "Уволен", reason: "Причина", rehireBot: "Повторный приём — в боте.",
+      dismissedAt: "Уволен", reason: "Причина",
+      rehire: "♻️ Вернуть", rehireGo: "♻️ Принять повторно", rehireSalary: "Зарплата", salaryReq: "Укажите зарплату.",
+      rehireQ: "{0} — принять повторно? Филиал: {1}.", rehireOk: "{0} снова принят(а) на работу ✅",
+      salarySet: "💰 Указать оклад", salaryChange: "✏️ Изменить оклад", salaryPh: "Например: 4 500 000",
+      salaryQ: "Установить оклад {0}: «{1}»? Сотрудник получит сообщение.", salarySaved: "Оклад сохранён ✅",
       tControl: "⚖️ Контроль", tDigest: "🗓 10 дней", tSalary: "🧮 Итоговая зарплата", tAdvance: "💵 Аванс", tReports: "📑 Отчёты",
       curMonth: "Этот месяц", allTime: "Весь период", stPending: "⏳ Ожидают", stExecuted: "✅ Исполнены", stCancelled: "🚫 Отменены",
       execute: "✅ Исполнено", executeQ: "Отметить штраф {0} — {1} как исполненный?", cancelFine: "🚫 Отменить",
       cancelPh: "Причина отмены (минимум 3 буквы)", writtenBy: "Выписал", olderPending: "Ожидают с прошлых периодов: {0} · {1}",
       executeAll: "✅ Исполнить все", executeAllQ: "Исполнить все ожидающие штрафы {0} за этот период?",
       inProgress: "идёт сейчас", salaryBase: "Оклад", dFines: "Штрафы", dAdvance: "Аванс",
-      dMedicines: "Лекарства", dKpi: "KPI удержание", finalSalary: "К выплате", noSalary: "Оклад не указан — укажите через «💰 Oylik belgilash» в боте.",
+      dMedicines: "Лекарства", dKpi: "KPI удержание", finalSalary: "К выплате", noSalary: "Оклад ещё не указан — введите его ниже.",
       sendToEmp: "📨 Отправить расчёт сотруднику", sendToEmpQ: "Отправить расчёт зарплаты {0}?",
       advNone: "HR ещё не отправил список аванса.", payDate: "Дата выплаты", sendXlsx: "📨 Excel в чат",
       cardHidden: "Полный номер карты — в Excel файле (придёт в бот).",
@@ -198,7 +283,8 @@
       tNew: "🆕 Новые", tActive: "🔧 В работе", tDone: "✅ Выполнены", tCancelled: "🚫 Отменены",
       accept: "🤝 Принять", tomorrow: "🕗 Завтра", start: "▶️ Начал", finish: "✅ Завершил",
       costPh: "Расходы, сум (необязательно)", finishQ: "Отметить задачу #{0} выполненной? Руководителю придёт запрос на оценку.",
-      mediaBot: "📎 Фото/видео — в карточке бота.", resultBot: "Фото результата — можно отправить в боте.",
+      mediaToBot: "📎 Фото/видео в бот", mediaSent: "Отправлено в чат бота ✅",
+      resultPhoto: "📷 Фото результата (необязательно)", photoRemove: "Удалить",
       rate: "⭐ Оценить", reviewPh: "Отзыв (необязательно)", rateQ: "Поставить {0} звёзд?", deadline: "Срок",
       urgent: "🚨 Срочно", manager: "Руководитель", tech: "Техник", cost: "Расходы",
       hRegs: "Подтверждение новых сотрудников", hReqs: "Время, филиал, зарплата, выходной",
@@ -243,7 +329,8 @@
   // ---------------- UMUMIY YORDAMCHILAR ----------------
   const h = (...a) => G().h(...a);
   const api = (...a) => G().api(...a);
-  const money = (n) => `${(Number(n) || 0).toLocaleString("ru-RU").replace(/\s/g, " ")} ${T("som")}`;
+  const fmtNum = (n) => (Number(n) || 0).toLocaleString("ru-RU").replace(/\s/g, " ");
+  const money = (n) => `${fmtNum(n)} ${T("som")}`;
   const dt = (s) => (s ? String(s).slice(0, 16) : "");
   const join = (...parts) => parts.filter((x) => x !== null && x !== undefined && x !== "").join(" · ");
   const qs = (obj) => {
@@ -314,6 +401,8 @@
       actions && actions.length ? h("div", { class: "card-actions wrap" }, ...actions) : null,
       ...extras.filter(Boolean));
   }
+  /** fn shuni qaytarsa — foydalanuvchi o'zi voz kechdi: toast/after ishlamaydi. */
+  const SKIP = Symbol("skip");
   /** Amal tugmasi: (tasdiq so'rash) → bajarish → toast; 404/409 da ro'yxat yangilanadi. */
   function act(label, cls, fn, opts = {}) {
     return h("button", { class: "btn " + (cls || ""), type: "button", onclick: async (ev) => {
@@ -322,6 +411,7 @@
       el.disabled = true;
       try {
         const res = await fn();
+        if (res === SKIP) return;
         G().haptic("success");
         if (opts.ok) G().toast(typeof opts.ok === "function" ? opts.ok(res) : opts.ok);
         if (opts.after) await opts.after(res);
@@ -386,6 +476,99 @@
     if (!list.length) return add(box, emptyEl(T("nothingFound")));
     add(box, h("div", { class: "list" }, ...list.map((e) => empRow(e, () => onClick(e)))));
   }
+
+  // ---------------- FORMA BLOKLARI (ariza, sinov, oylik, texnik) ----------------
+  /** Toshkent vaqti bo'yicha bugundan `plus` kun keyingi sana (YYYY-MM-DD). */
+  const tkIso = (plus = 0) => new Date(Date.now() + 5 * 3600 * 1000 + plus * 86400000).toISOString().slice(0, 10);
+  const unselect = (chipsEl) => chipsEl.querySelectorAll(".chip-opt.selected").forEach((b) => {
+    b.classList.remove("selected"); b.setAttribute("aria-checked", "false"); });
+  /** Yashirin formani ochib-yopuvchi tugma. */
+  function toggler(label, cls, form, focusEl) {
+    return h("button", { class: "btn " + (cls || "secondary"), type: "button", "aria-expanded": "false", onclick: (ev) => {
+      form.hidden = !form.hidden;
+      ev.currentTarget.setAttribute("aria-expanded", form.hidden ? "false" : "true");
+      if (!form.hidden && focusEl) setTimeout(() => focusEl.focus(), 30);
+    } }, label);
+  }
+  /** Sana: «Bugun / Ertaga / Indinga» chiplari + kalendar. */
+  function datePick(value) {
+    const input = h("input", { class: "field", type: "date", min: tkIso(-30), value: value || tkIso(1) });
+    const quick = G().chips([[tkIso(0), T("today")], [tkIso(1), T("tomorrowD")], [tkIso(2), T("dayAfter")]], input.value,
+      (v) => { input.value = v; });
+    input.addEventListener("input", () => unselect(quick));
+    return { el: h("div", { class: "pick-col" }, quick, input), input };
+  }
+  /** Kun soni: tayyor chiplar + o'zi yozadigan raqam. get() → son yoki null. */
+  function daysPick(presets, initial) {
+    let val = initial || null;
+    const own = h("input", { class: "field", type: "number", min: 1, max: 365, inputmode: "numeric", placeholder: T("customDays") });
+    const ch = G().chips(presets.map((n) => [n, T("daysN", n)]), val, (v) => { val = Number(v); own.value = ""; });
+    own.addEventListener("input", () => { if (own.value) { val = null; unselect(ch); } });
+    return { el: h("div", { class: "pick-col" }, ch, own), get: () => Number(own.value) || val };
+  }
+  /** Sarlavhali bo'lim kartasi: ikon · nom · (o'ngda belgi/tugma) + tana. */
+  function sec(icon, title, right, ...body) {
+    return h("section", { class: "sec" },
+      h("div", { class: "sec-head" }, h("span", { class: "sec-ic", "aria-hidden": "true" }, icon),
+        h("span", { class: "sec-t" }, title), right || null),
+      ...clean(body));
+  }
+  const badge = (text, tone) => h("span", { class: "badge" + (tone ? " " + tone : "") }, text);
+  /** Rasm tanlash (siqib, base64). get() → base64 yoki null. */
+  function photoPicker(label) {
+    const g = G();
+    const st = { data: null, url: null };
+    const el = h("div");
+    const draw = () => {
+      if (st.url) {
+        return el.replaceChildren(h("div", { class: "photo-preview" }, h("img", { src: st.url, alt: "" }),
+          h("button", { class: "remove", type: "button", onclick: () => {
+            URL.revokeObjectURL(st.url); st.data = null; st.url = null; draw();
+          } }, "✕ " + T("photoRemove"))));
+      }
+      const input = h("input", { type: "file", accept: "image/*" });
+      const lb = h("div", null, label);
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        lb.textContent = g.t("uploading");
+        try {
+          const blob = await g.compressImage(file, 1600, 0.85);
+          if (blob.size > g.maxBytes) throw new Error(g.t("tooBig"));
+          st.data = await g.toBase64(blob);
+          st.url = URL.createObjectURL(blob);
+          draw();
+        } catch (e) {
+          lb.textContent = label;
+          g.toast(e && e.message === g.t("tooBig") ? e.message : g.t("badFormat"), true);
+        }
+      });
+      el.replaceChildren(h("label", { class: "upload small" }, h("span", { class: "big", "aria-hidden": "true" }, "📷"), lb, input));
+    };
+    draw();
+    return { el, get: () => st.data };
+  }
+  /** 💰 Oylik belgilash formasi: [tugma, forma]. send(value) → Promise. */
+  function salaryBox(name, current, send, after) {
+    const input = h("input", { class: "field", inputmode: "numeric", maxlength: 100, placeholder: T("salaryPh"),
+                               value: current || "" });
+    const form = h("div", { class: "inline-form", hidden: !!current }, input, act(T("salarySet"), "", async () => {
+      const v = input.value.trim();
+      if (!/\d/.test(v)) throw new Error(T("salaryReq"));
+      if (!(await G().ask(T("salaryQ", name || "", v)))) return SKIP;
+      return send(v);
+    }, { ok: T("salarySaved"), after }));
+    return [current ? toggler(T("salaryChange"), "secondary", form, input) : null, form];
+  }
+  /** 🪪 Pasport/diplomni bot chatiga: birorta fayl ham yetmasa — xato sifatida ko'rsatiladi. */
+  const docsBtn = (path) => act(T("docsToBot"), "secondary", async () => {
+    const r = await api("POST", path);
+    if (!r || !r.sent) throw new Error(T("docsFailed"));
+    return r;
+  }, { ok: (r) => T("docsSent", r.sent) });
+  /** Faylni bot chatiga yuborish tugmasi (hujjat, kartochka, rasm). */
+  const toBotBtn = (label, path, okText) => act(label, "secondary", () => api("POST", path),
+    { ok: (r) => (typeof okText === "function" ? okText(r || {}) : okText) });
 
   // ---------------- EXCEL HISOBOTLAR (direktor + moliya) ----------------
   async function download(path, fallbackName) {
@@ -552,8 +735,7 @@
       const tech = r.kind === "technical";
       const who = join(r.branch ? `🏢 ${r.branch}` : null, r.manager ? `👤 ${r.manager}` : null);
       const metas = tech
-        ? [who, join(r.deadline ? `⏰ ${T("deadline")}: ${r.deadline}` : null), r.details ? `📝 ${r.details}` : null,
-           r.has_media ? T("mediaBot") : null]
+        ? [who, join(r.deadline ? `⏰ ${T("deadline")}: ${r.deadline}` : null), r.details ? `📝 ${r.details}` : null]
         : [who, join(r.staff_count ? T("staffNeed", r.staff_count) : null, GENDERS[r.gender] ? T(GENDERS[r.gender]) : null, r.shift),
            r.experience ? `🎓 ${r.experience}` : null, r.details ? `📝 ${r.details}` : null];
       metas.push(`🗓 ${dt(r.created_at)}`);
@@ -564,6 +746,7 @@
         act(T("mrClose"), "danger", () => api("POST", `/hr/manager-requests/${r.id}`, { approve: false }),
           { confirm: T("mrCloseQ"), ok: T("mrClosedOk"), after: refresh, refresh }),
       ] : [];
+      if (tech && r.has_media && r.task_id) actions.push(toBotBtn(T("mediaToBot"), `/tech/tasks/${r.task_id}/media`, T("mediaSent")));
       const title = `${tech ? "🔧" : "➕"} #${r.id} · ${tech ? (r.category || T("mrTech")) : (r.title || "—")}`;
       // Belgi sarlavha yonida: shoshilinch — qizil; yangi bo'lmaganlarda — holati
       const tag = r.urgent && r.status === "new" ? h("span", { class: "badge tag-urgent" }, T("urgent"))
@@ -628,7 +811,8 @@
         ["🏢", r.branch], ["📍", r.address], ["🕒", r.work_hours], ["💰", r.salary], ["🛌", r.rest_day],
         ["🎓", r.education], ["⏳", r.since], ["🧩", r.extra_info], ["📌", r.status_label],
         ["👔", r.handled_by], ["✍️", r.reject_reason], ["🗓", dt(r.created_at)],
-      ]), r.has_documents ? h("p", { class: "hint", style: "margin-top:10px" }, T("hasDocs")) : null);
+      ]), r.has_documents ? h("div", { class: "card-actions wrap" },
+        docsBtn(`/hr/staff-regs/${rid}/documents`)) : null);
       if (r.status !== "new") return;
       const [toggle, form] = withReason("❌ " + T("reject"), "danger", T("reasonPh"), "❌ " + T("reject"),
         (reason) => api("POST", `/hr/staff-regs/${rid}/reject`, { reason }), { ok: T("rejected"), after: back, refresh: back });
@@ -698,26 +882,277 @@
       h("span", { class: "chev", "aria-hidden": "true" }, "›")))));
   }
 
-  async function hrApplication(aid) {
+  // ---------- 📄 Ariza sahifasi: nomzod kartasi + qaror paneli (botdagi barcha amallar) ----------
+  const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((w) => Array.from(w)[0]).join("").toUpperCase();
+  const PIPE = [["new", "📥", "pipeNew"], ["interview", "📅", "pipeInterview"], ["salary", "💰", "pipeSalary"],
+                ["accepted", "✅", "pipeAccepted"]];
+  /** Ariza bosqichlari: o'tilgani ✓, joriysi ajralib turadi. */
+  function pipeline(a) {
+    const iv = a.interview;
+    const sal = a.salary.state;
+    const accepted = a.status === "accepted";
+    const done = { new: true, interview: accepted || !!(iv && iv.attendance === "came"), salary: sal === "agreed", accepted };
+    const cur = accepted ? null : sal === "hr_offered" || sal === "candidate_offered" ? "salary"
+      : iv && !iv.attendance ? "interview" : null;
+    return h("ol", { class: "pipe" + (a.status === "rejected" ? " off" : "") }, ...PIPE.map(([k, ic, label]) =>
+      h("li", { class: "pipe-step" + (done[k] ? " done" : "") + (k === cur ? " cur" : "") },
+        h("span", { class: "dot", "aria-hidden": "true" }, done[k] ? "✓" : ic), h("span", { class: "lbl" }, T(label)))));
+  }
+  /** Qabul natijasi (bot HR ga ko'rsatadigan matn bilan bir xil ma'lumot). */
+  function acceptResult(r) {
+    const warns = [r.manager_unreached ? T("acMgrUnreached") : null, r.no_manager ? T("acNoMgr") : null,
+                   r.channel_failed ? T("acChannelFail") : null].filter(Boolean);
+    return h("div", { class: "result-card", role: "status" },
+      h("div", { class: "rc-head" }, h("span", { class: "rc-ic", "aria-hidden": "true" }, r.emoji || "✅"),
+        h("div", null, h("div", { class: "rc-t" }, T("acDone", r.kind_label || "")), h("div", { class: "rc-sub" }, r.full_name || ""))),
+      kv([[T("branch"), r.branch], [T("acStart"), r.start_date],
+          [T("acPeriod"), r.end_date ? `${r.start_date} — ${r.end_date} (${T("daysN", r.days)})` : null],
+          [T("acShift"), r.shift], [T("acSalary"), r.salary], [T("acRole"), r.role_label]]),
+      ...warns.map((w) => notice(w)));
+  }
+
+  async function hrApplication(aid, banner) {
+    const g = G();
     const box = page("#/hr/apps", `📄 #${aid}`);
+    const render = (b) => { window.scrollTo({ top: 0, behavior: "smooth" }); return hrApplication(aid, b); };
+    const back = () => g.go("#/hr/apps");
     await view(box, async () => {
-      const a = await api("GET", `/hr/applications/${aid}`);
-      const back = () => G().go("#/hr/apps");
-      fill(box, kv([
-        ["👤", a.full_name], ["💼", a.position], ["🏢", a.branch], ["📱", a.phone], ["📅", a.birth_date],
+      const [a, opt] = await Promise.all([api("GET", `/hr/applications/${aid}`),
+        HR.branches.length ? null : api("GET", "/hr/employee-options").catch(() => null)]);
+      if (opt) HR.branches = opt.branches;
+      const post = (path, body) => api("POST", `/hr/applications/${aid}/${path}`, body);
+      const again = { after: () => render(), refresh: () => render() };
+
+      // --- Sarlavha kartasi: ism, holat, ⭐ saralash, bosqichlar ---
+      const fav = h("button", { class: "fav" + (a.favorite ? " on" : ""), type: "button",
+                                "aria-pressed": a.favorite ? "true" : "false", "aria-label": T("favAdd") }, a.favorite ? "★" : "☆");
+      fav.addEventListener("click", async () => {
+        fav.disabled = true;
+        try {
+          const r = await post("favorite");
+          fav.classList.toggle("on", r.favorite);
+          fav.textContent = r.favorite ? "★" : "☆";
+          fav.setAttribute("aria-pressed", r.favorite ? "true" : "false");
+          g.haptic("light");
+          g.toast(T(r.favorite ? "favAdded" : "favRemoved"));
+        } catch (e) { g.toast(e.message || T("error"), true); } finally { fav.disabled = false; }
+      });
+      const tone = { new: "warn", waiting: "warn", rejected: "off" }[a.status] || "";
+      const hero = h("div", { class: "app-hero" },
+        h("div", { class: "ah-row" }, h("span", { class: "ah-av", "aria-hidden": "true" }, initials(a.full_name)),
+          h("div", { class: "ah-tx" }, h("div", { class: "ah-name" }, a.full_name || "—"),
+            h("div", { class: "ah-sub" }, join(a.position, a.branch))), fav),
+        h("div", { class: "ah-chips" }, badge(a.status_label || a.status, tone),
+          a.phone ? h("span", { class: "ah-chip sel" }, `📱 ${a.phone}`) : null,
+          a.expected_salary ? h("span", { class: "ah-chip" }, `💰 ${a.expected_salary}`) : null,
+          h("span", { class: "ah-chip" }, `🗓 ${dt(a.created_at)}`)),
+        pipeline(a),
+        a.handled_by ? h("div", { class: "ah-foot" }, `👔 ${join(a.handled_by, dt(a.handled_at))}`) : null);
+
+      // --- Qaror paneli: plitka bosilganda forma shu kartaning ichida ochiladi ---
+      const sheet = h("div", { class: "sheet", hidden: true });
+      const tileEls = [];
+      let openKey = null;
+      const closeSheet = () => { openKey = null; sheet.hidden = true; tileEls.forEach((t) => t.classList.remove("on")); };
+      const openSheet = (key, title, nodes) => {
+        if (openKey === key) return closeSheet();
+        openKey = key;
+        tileEls.forEach((t) => t.classList.toggle("on", t.dataset.k === key));
+        fill(sheet, h("div", { class: "sheet-head" }, h("b", null, title),
+          h("button", { class: "sheet-x", type: "button", "aria-label": T("cancel"), onclick: closeSheet }, "✕")), ...nodes);
+        sheet.hidden = false;
+        setTimeout(() => sheet.scrollIntoView({ behavior: "smooth", block: "nearest" }), 30);
+      };
+
+      const acceptForm = (kind0, reaccept) => {
+        const o = a.accept;
+        let kind = kind0;
+        let shift = null;
+        const brSel = branchSelect(HR.branches, o.branch_id || (HR.branches[0] ? HR.branches[0].id : ""), false);
+        const dp = datePick();
+        const days = daysPick([7, 15, 30, 60], 15);
+        const daysWrap = g.group(T("acDays"), days.el);
+        const note = h("div", { class: "form-note" });
+        const sync = () => {
+          daysWrap.hidden = kind !== "learner";
+          note.textContent = kind === "trial" ? T("acTrialNote", o.trial_days)
+            : kind === "learner" ? T("acLearnerNote") : T("acHireNote");
+        };
+        sync();
+        return [
+          reaccept ? g.hintBox(T("reacceptHint"), "🔄") : null,
+          g.group(T("acKind"), g.chips(o.kinds.map((k) => [k.key, k.label]), kind, (v) => { kind = v; sync(); }), note),
+          g.group(T("branch"), brSel),
+          g.group(T("acStart"), dp.el),
+          g.group(T("acShift"), g.chips(o.shifts.map((s, i) => [i, s]), null, (v) => { shift = Number(v); })),
+          daysWrap,
+          h("div", { class: "stack" }, act(T("acConfirm"), "", async () => {
+            if (shift === null) throw new Error(T("acPickShift"));
+            if (!dp.input.value) throw new Error(T("acPickDate"));
+            const d = kind === "learner" ? days.get() : null;
+            if (kind === "learner" && !(d >= 1 && d <= 365)) throw new Error(T("acPickDays"));
+            const label = (o.kinds.find((k) => k.key === kind) || {}).label || kind;
+            if (!(await g.ask(T("acQ", a.full_name || "", label)))) return SKIP;
+            return post("accept", { kind, branch_id: Number(brSel.value) || null, start_date: dp.input.value,
+                                    shift, days: d, reaccept: !!reaccept });
+          }, { after: (r) => render(acceptResult(r)), refresh: () => render() })),
+        ];
+      };
+
+      const interviewForm = () => {
+        const last = a.interview || {};
+        const dp = datePick();
+        const time = h("input", { class: "field", type: "time",
+                                  value: /^\d{1,2}:\d{2}$/.test(last.time || "") ? last.time.padStart(5, "0") : "10:00" });
+        const times = g.chips(["09:00", "10:00", "11:00", "14:00", "16:00"].map((x) => [x, x]), time.value,
+          (v) => { time.value = v; });
+        time.addEventListener("input", () => unselect(times));
+        const place = h("input", { class: "field", maxlength: 300, placeholder: T("ivPlacePh"), value: last.location || "" });
+        const cm = g.textArea(1000, T("ivCommentPh"));
+        return [
+          a.has_tg ? null : notice(T("noTg")),
+          g.group(T("ivDate"), dp.el),
+          g.group(T("ivTime"), h("div", { class: "pick-col" }, times, time)),
+          g.group(T("ivPlace"), place),
+          g.group(T("ivComment"), cm.ta, cm.counter),
+          h("div", { class: "stack" }, act(T("ivSend"), "", () => {
+            if (!place.value.trim()) throw new Error(T("ivPlaceReq"));
+            if (!dp.input.value) throw new Error(T("acPickDate"));
+            return post("interview", { date: dp.input.value, time: time.value || "10:00", location: place.value.trim(),
+                                       comment: cm.ta.value.trim() || null });
+          }, { ok: (r) => (r.channel === "failed" ? `${T("ivSent")} · ${T("ivChannelFail")}` : T("ivSent")), ...again })),
+        ];
+      };
+
+      const rejectForm = () => {
+        const done = { ok: T("rejected"), after: back, refresh: () => render() };
+        const [toggle, form] = withReason(T("ownReason"), "secondary", T("reasonPh"), "❌ " + T("reject"),
+          (reason) => post("reject", { reason }), done);
+        return [h("div", { class: "sec-hint" }, T("appRejectHint")),
+          h("div", { class: "options" }, ...a.reject_templates.map((tpl) => act(tpl.label, "secondary opt-btn",
+            () => post("reject", { template: tpl.key }), { ...done, confirm: T("rejectQ") }))),
+          h("div", { class: "stack" }, toggle, form)];
+      };
+
+      const decisions = [];
+      if (a.can_accept) {
+        decisions.push(["hire", "✅", T("aHire"), "ok"], ["trial", "🧪", T("aTrial"), "ok"],
+                       ["learner", "🎓", T("aLearner"), "ok"]);
+      }
+      if (a.can_interview) {
+        decisions.push(["interview", "📅", T(a.interview && !a.interview.attendance ? "aReschedule" : "aInterview"), "info"]);
+      }
+      if (a.can_wait) decisions.push(["wait", "⏳", T("aWait"), "warn"]);
+      if (a.can_reject) decisions.push(["reject", "❌", T("aReject"), "off"]);
+      if (a.can_reaccept) decisions.push(["reaccept", "🔄", T("aReaccept"), "info"]);
+      const onDecide = async (key, label) => {
+        if (key === "wait") {
+          if (!(await g.ask(T("waitQ")))) return;
+          try {
+            await post("wait");
+            g.haptic("success");
+            g.toast(T("waitOk"));
+            render();
+          } catch (e) {
+            g.toast(e.message || T("error"), true);
+            if (e.status === 409 || e.status === 404) render();
+          }
+          return;
+        }
+        if (key === "interview") return openSheet(key, `📅 ${label}`, interviewForm());
+        if (key === "reject") return openSheet(key, `❌ ${label}`, rejectForm());
+        if (key === "reaccept") return openSheet(key, `🔄 ${label}`, acceptForm("hire", true));
+        return openSheet(key, `✅ ${T("pipeAccepted")}`, acceptForm(key, false));
+      };
+      const grid = decisions.length ? h("div", { class: "act-grid" + (decisions.length === 1 ? " one" : "") },
+        ...decisions.map(([key, ic, label, tn]) => {
+          const b = h("button", { class: `act-tile t-${tn}`, type: "button", "data-k": key, onclick: () => onDecide(key, label) },
+            h("span", { class: "at-ic", "aria-hidden": "true" }, ic), h("span", { class: "at-l" }, label));
+          tileEls.push(b);
+          return b;
+        })) : null;
+      const decide = grid ? sec("🧭", T("decideTitle"), null, h("div", { class: "sec-hint" }, T("decideHint")), grid, sheet) : null;
+
+      // --- 📅 Suhbat: ✅ keldi / ❌ kelmadi ---
+      const iv = a.interview;
+      const ivSec = iv ? sec("📅", T("secInterview"),
+        iv.attendance ? badge(iv.attendance_label, iv.attendance === "came" ? "" : "off") : null,
+        kv([[T("ivDate"), iv.date], [T("ivTime"), iv.time], [T("ivPlace"), iv.location], [T("ivComment"), iv.comment],
+            [T("ivAnswer"), iv.answer]]),
+        iv.attendance ? null : h("div", { class: "card-actions wrap" },
+          act(T("ivCame"), "", () => api("POST", `/hr/interviews/${iv.id}/attendance`, { came: true }), { ok: T("ivMarked"), ...again }),
+          act(T("ivAbsent"), "danger", () => api("POST", `/hr/interviews/${iv.id}/attendance`, { came: false }),
+            { ok: T("ivMarked"), ...again }))) : null;
+
+      // --- 💰 Oylik kelishuvi: taklif ⇄ qarshi taklif ⇄ rozi ---
+      const s = a.salary;
+      const editable = !["accepted", "rejected"].includes(a.status);
+      let salSec = null;
+      if (editable || s.state !== "none") {
+        const amt = s.amount || "—";
+        const line = { none: T("salNone"), hr_offered: T("salHr", amt), candidate_offered: T("salCand", amt),
+                       agreed: T("salAgreed", amt) }[s.state];
+        const inp = h("input", { class: "field", maxlength: 100, inputmode: "text", placeholder: T("salOfferPh") });
+        const offerForm = h("div", { class: "inline-form", hidden: s.state === "candidate_offered" || s.state === "agreed" }, inp,
+          act(T("salOffer"), "", () => {
+            if (!/\d/.test(inp.value)) throw new Error(T("salaryReq"));
+            return post("salary-offer", { amount: inp.value.trim() });
+          }, { ok: (r) => (r.delivered ? T("salOfferOk") : T("savedNoTg")), ...again }));
+        salSec = sec("💰", T("secSalary"),
+          editable && s.state === "candidate_offered" ? badge(T("salYourTurn"), "warn") : s.state === "agreed" ? badge("✓") : null,
+          h("div", { class: "sal-line s-" + s.state }, line),
+          editable && s.state === "candidate_offered" ? h("div", { class: "card-actions wrap" },
+            act(T("salAgree"), "", () => post("salary-agree"), { confirm: T("salAgreeQ", amt), ok: T("salAgreedOk"), ...again }),
+            toggler(T("salNewOffer"), "secondary", offerForm, inp)) : null,
+          editable && s.state === "agreed" ? h("div", { class: "card-actions wrap" },
+            toggler(T("salNewOffer"), "secondary", offerForm, inp)) : null,
+          editable ? offerForm : null);
+      }
+
+      // --- 🏁 Qabul qilingan: sinov / ishga chiqish holati ---
+      const pr = a.presence;
+      const presSec = pr && pr.probation_state ? sec("🏁", T("secPresence"), null,
+        kv([[T("status"), pr.probation_state], [T("acStart"), pr.start_date], [T("acEnd"), pr.end_date]]),
+        h("button", { class: "link-btn small", type: "button", onclick: () => g.go("#/hr/probation") }, T("toProbation") + " ›"))
+        : null;
+
+      const info = sec("👤", T("secInfo"), null, kv([
+        ["💼", a.position], ["🏢", a.branch], ["📱", a.phone], ["📅", a.birth_date],
         ["🌆", join(a.city, a.district)], ["📍", a.address], ["🕒", a.shift], ["🎓", a.education],
-        ["💼", a.exp_years], ["💰", a.expected_salary || a.prev_salary], ["🌍", a.languages],
-        ["💻", a.computer_level], ["✍️", a.reason], ["📌", a.status_label], ["👔", a.handled_by],
-        ["🗒", a.hr_comment], ["🗓", dt(a.created_at)],
-      ]), notice(T("appBotNote")));
-      if (!a.can_reject) return;
-      const reject = (body) => api("POST", `/hr/applications/${aid}/reject`, body);
-      add(box, h("h2", null, T("appRejectHint")), h("div", { class: "options" },
-        ...a.reject_templates.map((tpl) => act(tpl.label, "secondary", () => reject({ template: tpl.key }),
-          { confirm: T("rejectQ"), ok: T("rejected"), after: back, refresh: back }))));
-      const [toggle, form] = withReason(T("ownReason"), "secondary", T("reasonPh"), "❌ " + T("reject"),
-        (reason) => reject({ reason }), { ok: T("rejected"), after: back, refresh: back });
-      add(box, h("div", { class: "stack" }, toggle, form));
+        ["⏳", a.exp_years], ["💰", a.expected_salary || a.prev_salary], ["🌍", a.languages],
+        ["💻", a.computer_level], ["✍️", a.reason]]));
+
+      // --- 🗒 Ichki izoh ---
+      const note = g.textArea(1000, T("commentPh"));
+      note.ta.value = a.hr_comment || "";
+      note.ta.dispatchEvent(new Event("input"));
+      const noteText = h("div", { class: "note-text" + (a.hr_comment ? "" : " muted") }, a.hr_comment || T("noComment"));
+      const noteForm = h("div", { class: "inline-form", hidden: true }, note.ta, note.counter,
+        act(T("commentSave"), "", () => post("comment", { text: note.ta.value.trim() }), { ok: T("saved"), after: (r) => {
+          noteText.textContent = r.hr_comment || T("noComment");
+          noteText.classList.toggle("muted", !r.hr_comment);
+          noteForm.hidden = true;
+        } }));
+      const noteSec = sec("🗒", T("secNote"), h("button", { class: "link-btn small", type: "button", onclick: () => {
+        noteForm.hidden = !noteForm.hidden;
+        if (!noteForm.hidden) note.ta.focus();
+      } }, T("edit")), noteText, noteForm);
+
+      // --- 🧰 Nomzodga xabar · kartochkani botga ---
+      const msg = g.textArea(3500, T("msgPh"));
+      const msgForm = h("div", { class: "inline-form", hidden: true }, msg.ta, msg.counter,
+        act("📤 " + T("send"), "", () => {
+          if (!msg.ta.value.trim()) throw new Error(T("bcEmpty"));
+          return post("message", { text: msg.ta.value.trim() });
+        }, { ok: T("msgSent"), after: () => { msg.reset(); msgForm.hidden = true; } }));
+      const tools = sec("🧰", T("secTools"), null,
+        h("div", { class: "card-actions wrap" },
+          a.has_tg ? toggler(T("msgCand"), "secondary", msgForm, msg.ta) : null,
+          toBotBtn(T("toBot"), `/hr/applications/${aid}/send-card`, T("toBotOk"))),
+        a.has_tg ? msgForm : h("div", { class: "sec-hint", style: "margin-top:10px" }, T("noTg")));
+
+      fill(box, hero, banner || null, decide, ivSec, salSec, presSec, info, noteSec, tools);
     });
   }
 
@@ -745,7 +1180,20 @@
           act(T("nudge"), "secondary", () => api("POST", `/hr/probations/${p.id}/nudge`), { ok: T("sent"), refresh }),
         ] : [act(T("permanent"), "", () => api("POST", `/hr/probations/${p.id}/permanent`),
           { confirm: T("permanentQ", name), ok: T("done"), after: refresh, refresh })];
-        add(box, card(name, [join(p.position, p.branch), p.state, `${p.start_date} → ${p.end_date}`, key !== "awaiting" ? T("extendBot") : null], actions));
+        // 🔁 Uzaytirish — kun chiplari kartochka ichida ochiladi
+        let extForm = null;
+        if (key !== "awaiting") {
+          const days = daysPick([3, 7, 10, 15, 30], 7);
+          extForm = h("div", { class: "inline-form", hidden: true }, h("div", { class: "grp-label" }, T("extendDays")), days.el,
+            act(T("extend"), "", async () => {
+              const n = days.get();
+              if (!(n >= 1 && n <= 365)) throw new Error(T("acPickDays"));
+              if (!(await G().ask(T("extendQ", name, n)))) return SKIP;
+              return api("POST", `/hr/probations/${p.id}/extend`, { days: n });
+            }, { ok: (r) => T("extendOk", r.end_date), after: refresh, refresh }));
+          actions.push(toggler(T("extend"), "secondary", extForm));
+        }
+        add(box, card(name, [join(p.position, p.branch), p.state, `📅 ${p.start_date} → ${p.end_date}`], actions, extForm));
       });
     }
     if (!any) add(box, emptyEl());
@@ -781,7 +1229,15 @@
         ["💼", p.position], ["🏢", p.branch_name || T("noBranch")], ["🏷", p.emp_status_label], ["📱", p.phone],
         ["👪", p.parent_phone], ["📅", p.birth_date], ["📍", p.address], ["🕒", p.work_hours], ["🛌", p.rest_day],
         ["🎓", p.education], ["💰", p.monthly_salary], ["⏳", p.since], ["🧩", p.extra_info],
-      ]), p.has_documents ? h("p", { class: "hint", style: "margin-top:10px" }, T("hasDocs")) : null, h("h2", null, T("manage")));
+      ]));
+      // 💰 Oylik belgilash (bot «💰 Oylik belgilash» bilan bir xil) · 🪪 hujjatlar bot chatiga
+      const [salT, salF] = salaryBox(p.full_name, p.monthly_salary,
+        (value) => api("POST", `/hr/employees/${uid}/salary`, { value }), refresh);
+      const btns = clean([salT, p.has_documents
+        ? docsBtn(`/hr/employees/${uid}/documents`) : null]);
+      add(box, btns.length ? h("div", { class: "card-actions wrap" }, ...btns) : null,
+      p.monthly_salary ? null : h("div", { class: "grp-label", style: "margin-top:14px" }, T("salarySet")), salF,
+      h("h2", null, T("manage")));
       const roleSel = G().select(opt.roles.map((r) => [r.value, r.label]), p.role);
       const stSel = G().select(opt.statuses.map((s) => [s.value, s.label]), p.emp_status);
       const brSel = G().select(opt.branches.map((b) => [String(b.id), b.name]), p.branch_id || "");
@@ -805,9 +1261,24 @@
       skeleton(results, 2);
       try {
         const list = await api("GET", `/hr/dismissed${qs({ q: st.q, branch_id: st.branch })}`);
-        fill(results, ...(list.length ? list.map((d) => card(d.full_name || "—",
-          [join(d.position, d.branch), d.phone, `${T("dismissedAt")}: ${dt(d.dismissed_at)}`, d.reason ? `${T("reason")}: ${d.reason}` : null]))
-          : [emptyEl(T("nothingFound"))]), h("p", { class: "hint" }, T("rehireBot")));
+        fill(results, ...(list.length ? list.map((d) => {
+          // ♻️ Ishga qayta olish: filial (oldingisi tanlangan) + oylik (oldingisi yozilgan)
+          const brSel = branchSelect(HR.branches, d.branch_id || (HR.branches[0] ? HR.branches[0].id : ""), false);
+          const sal = h("input", { class: "field", maxlength: 100, inputmode: "numeric", placeholder: T("salaryPh"),
+                                   value: d.monthly_salary || "" });
+          const form = h("div", { class: "inline-form", hidden: true }, G().labeled(T("branch"), brSel),
+            G().labeled(T("rehireSalary"), sal), act(T("rehireGo"), "", async () => {
+              if (!brSel.value) throw new Error(T("pick"));
+              if (!/\d/.test(sal.value)) throw new Error(T("salaryReq"));
+              const bn = brSel.options[brSel.selectedIndex] ? brSel.options[brSel.selectedIndex].text : "";
+              if (!(await G().ask(T("rehireQ", d.full_name || "", bn)))) return SKIP;
+              return api("POST", `/hr/dismissed/${d.id}/rehire`, { branch_id: Number(brSel.value), salary: sal.value.trim() });
+            }, { ok: (r) => T("rehireOk", r.full_name || d.full_name || ""), after: run, refresh: run }));
+          return card(d.full_name || "—",
+            [join(d.position, d.branch), d.phone, `${T("dismissedAt")}: ${dt(d.dismissed_at)}`,
+             d.reason ? `${T("reason")}: ${d.reason}` : null, d.monthly_salary ? `💰 ${d.monthly_salary}` : null],
+            [toggler(T("rehire"), "secondary", form, sal)], form);
+        }) : [emptyEl(T("nothingFound"))]));
       } catch (e) { fill(results, notice(e.message)); }
     };
     sel.addEventListener("change", run);
@@ -885,6 +1356,10 @@
     const s = await api("GET", `/finance/employees/${uid}/salary`).catch((e) => { fill(box, notice(e.message)); return null; });
     if (!s) return;
     const names = { fines: T("dFines"), advance: T("dAdvance"), medicines: T("dMedicines"), kpi: T("dKpi") };
+    // 💰 Oylik belgilash / ✏️ o'zgartirish (bot «💰 Oylik belgilash» bilan bir xil servis)
+    const [salT, salF] = salaryBox(s.full_name, s.has_salary ? fmtNum(s.base) : null,
+      (value) => api("POST", `/finance/employees/${uid}/salary/set`, { value, action: s.has_salary ? "raise" : "set" }),
+      () => salaryCard(box, uid));
     fill(box, h("div", { class: "req" },
       h("div", { class: "title" }, `${s.full_name || "—"} · ${s.period}`),
       h("div", { class: "meta" }, join(s.position, s.branch)),
@@ -892,7 +1367,8 @@
         ...s.deductions.filter((d) => d.amount).map((d) => [`➖ ${names[d.key]}${d.count ? ` (${d.count})` : ""}`, money(d.amount)]),
         [`✅ ${T("finalSalary")}`, money(s.final)]]) : notice(T("noSalary")),
       s.has_salary ? h("div", { class: "card-actions wrap" }, act(T("sendToEmp"), "secondary",
-        () => api("POST", `/finance/employees/${uid}/salary/send`), { confirm: T("sendToEmpQ", s.full_name || ""), ok: T("sent") })) : null),
+        () => api("POST", `/finance/employees/${uid}/salary/send`), { confirm: T("sendToEmpQ", s.full_name || ""), ok: T("sent") }),
+        salT) : null, salF),
       h("button", { class: "link-btn", type: "button", onclick: () => G().go("#/finance/salary") }, "‹ " + T("back")));
   }
 
@@ -983,7 +1459,9 @@
       const p = await api("GET", `/director/employees/${uid}`);
       G().mount(G().pageHead("#/director/staff", "👤", p.full_name || "—", join(p.position, p.branch_name)), box);
       fill(box, kv([["💼", p.position], ["🏢", p.branch_name], ["🏷", p.emp_status_label], ["📱", p.phone],
-        ["🕒", p.work_hours], ["🛌", p.rest_day], ["🎓", p.education], ["💰", p.monthly_salary], ["⏳", p.since]]));
+        ["🕒", p.work_hours], ["🛌", p.rest_day], ["🎓", p.education], ["💰", p.monthly_salary], ["⏳", p.since]]),
+      p.has_documents ? h("div", { class: "card-actions wrap" },
+        docsBtn(`/director/employees/${uid}/documents`)) : null);
     });
   }
 
@@ -1210,9 +1688,14 @@
       actions.push(act(T("start"), "", step("start"), common));
     } else if (t.mine && t.status === "in_progress") {
       const cost = h("input", { class: "field", inputmode: "numeric", maxlength: 15, placeholder: T("costPh") });
-      extras.push(h("div", { class: "inline-form" }, cost, h("p", { class: "hint", style: "margin:0" }, T("resultBot")),
-        act(T("finish"), "", () => api("POST", `/tech/tasks/${t.id}/finish`, { cost: cost.value.trim() || null }),
+      const photo = photoPicker(T("resultPhoto"));
+      extras.push(h("div", { class: "inline-form" }, cost, photo.el,
+        act(T("finish"), "", () => api("POST", `/tech/tasks/${t.id}/finish`, { cost: cost.value.trim() || null, photo: photo.get() }),
           { ...common, confirm: T("finishQ", t.id) })));
+    }
+    // 📎 Rahbar yuborgan rasm/video va natija rasmi — bot chatiga (fayl ilovaga berilmaydi)
+    if (t.has_media || t.has_result) {
+      actions.push(toBotBtn(T("mediaToBot"), `/tech/tasks/${t.id}/media`, T("mediaSent")));
     }
     if (isAdmin && t.status === "done") {
       let stars = 5;
@@ -1230,7 +1713,6 @@
       t.cost ? `💸 ${T("cost")}: ${money(t.cost)}` : null,
       isAdmin && t.rating ? `⭐ ${"⭐".repeat(t.rating - 1)} (${t.rating}/5)${t.review ? ` — ${t.review}` : ""}` : null,
       t.cancel_reason ? `🚫 ${t.cancel_reason}` : null,
-      t.has_media ? T("mediaBot") : null,
     ];
     return card(`#${t.id}${t.urgent ? " · " + T("urgent") : ""}`, metas, actions,
       h("div", { class: "tags" }, h("span", { class: t.status === "assigned" ? "badge warn" : "badge" }, t.status_label)), ...extras);

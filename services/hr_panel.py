@@ -462,7 +462,8 @@ async def dismissed(search=None, branch_id=None):
                                             limit=100)
     return [{
         "id": r["id"], "user_id": r.get("user_id"), "full_name": r.get("full_name"),
-        "branch": r.get("branch_name"), "position": r.get("position"),
+        "branch": r.get("branch_name"), "branch_id": r.get("branch_id"),
+        "position": r.get("position"),
         "phone": r.get("phone"), "reason": r.get("reason"),
         "dismissed_at": r.get("dismissed_at"), "monthly_salary": r.get("monthly_salary"),
     } for r in rows]
@@ -504,15 +505,38 @@ def reject_templates():
 
 
 async def application_detail(aid):
+    from services import hiring
     a = await q.get_application(aid)
     if not a:
         raise ActionError("not_found", "Ariza topilmadi.")
     data = application_brief(a)
     data.update({k: a.get(k) for k in APP_FIELDS})
+    status = a.get("status")
     data["handled_by"] = a.get("handled_by_name")
+    data["handled_at"] = a.get("handled_at")
     data["has_resume"] = bool(a.get("resume_file_id"))
     data["has_photo"] = bool(a.get("photo_file_id"))
-    data["can_reject"] = a.get("status") in APP_REJECTABLE
+    data["has_tg"] = bool(a.get("applicant_tg"))
+    data["favorite"] = bool(a.get("favorite"))
+    data["can_reject"] = status in APP_REJECTABLE
+    data["can_wait"] = status in hiring.WAITABLE
+    data["can_interview"] = status in hiring.INVITABLE
+    data["can_accept"] = status in hiring.ACCEPTABLE
+    data["can_reaccept"] = status == "accepted"
+    # 💰 Oylik kelishuvi: none / hr_offered / candidate_offered / agreed
+    data["salary"] = {"state": hiring.salary_state(a), "amount": a.get("offered_salary")}
+    data["interview"] = hiring.interview_brief(await q.latest_interview_for_app(aid))
+    data["accept"] = hiring.accept_options(a)
+    if status == "accepted":
+        pres = await q.employee_presence(a["user_id"])
+        key, _line = employee_state(pres)
+        prob = pres.get("probation") or {}
+        data["presence"] = {
+            "key": key, "probation_id": prob.get("id"),
+            "probation_state": probation_state_label(prob) if prob else None,
+            "start_date": iso_to_display(prob.get("start_date")) if prob else None,
+            "end_date": iso_to_display(prob.get("end_date")) if prob else None,
+        }
     return data
 
 
@@ -582,7 +606,8 @@ async def manager_requests(status="new", limit=40):
         if r.get("kind") == "technical":
             task = await q.get_tech_task_by_request(r["id"])
             if task:
-                item.update(category=task.get("category"), deadline=task.get("deadline"),
+                item.update(task_id=task["id"],
+                            category=task.get("category"), deadline=task.get("deadline"),
                             urgent=(task.get("priority") or "") == "urgent",
                             task_status=task.get("status"),
                             has_media=bool(task.get("src_message_id")

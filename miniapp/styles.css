@@ -402,3 +402,158 @@ h2 { margin-top: 22px; }
 .empty .big { font-size: 38px; line-height: 1; }
 .empty-t { color: var(--text); font-weight: 600; }
 .empty-h { font-size: 14px; }
+
+/* =====================================================================
+   5-BOSQICH: ariza sahifasi (nomzod kartasi, bosqichlar, qaror paneli),
+   bo'lim kartalari, natija kartasi, sana/kun tanlash, kartadagi tugmalar.
+   ===================================================================== */
+/* Karta ichidagi ikkinchi darajali tugmalar fonga qo'shilib ketmasin */
+:is(.req, .sec, .sheet, .result-card) .btn.secondary { background: color-mix(in srgb, var(--accent) 10%, var(--section)); }
+:is(.req, .sec, .sheet, .result-card) .btn.danger { background: color-mix(in srgb, var(--danger) 9%, var(--section)); }
+
+/* ---------- nomzod kartasi ---------- */
+.app-hero {
+  position: relative; overflow: hidden; padding: 18px 16px 16px; border-radius: 20px;
+  background: var(--section); box-shadow: var(--shadow);
+}
+.app-hero::before {        /* yuqoridagi brend chizig'i */
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: linear-gradient(90deg, var(--brand), #50dc96);
+}
+.ah-row { display: flex; align-items: center; gap: 12px; }
+.ah-av {
+  width: 50px; height: 50px; border-radius: 15px; flex: none; display: grid; place-items: center;
+  font-weight: 700; font-size: 18px; letter-spacing: .02em; color: #fff;
+  background: linear-gradient(140deg, var(--brand), var(--brand-2)); box-shadow: 0 4px 12px rgba(15, 95, 61, .25);
+}
+.ah-tx { flex: 1; min-width: 0; }
+.ah-name { font-size: 18px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.ah-sub { color: var(--hint); font-size: 13.5px; margin-top: 2px; overflow-wrap: anywhere; }
+.fav {
+  width: 42px; height: 42px; border-radius: 12px; flex: none; cursor: pointer; display: grid; place-items: center;
+  border: 1.5px solid var(--separator); background: var(--section); color: var(--hint); font-size: 22px; line-height: 1;
+  transition: transform .12s ease, color .15s, border-color .15s, background .15s;
+}
+.fav.on {
+  color: var(--star); border-color: color-mix(in srgb, var(--star) 55%, transparent);
+  background: color-mix(in srgb, var(--star) 12%, var(--section));
+}
+.fav:active { transform: scale(.9); }
+.ah-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.ah-chip {
+  font-size: 12.5px; padding: 4px 9px; border-radius: 999px; overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--hint) 12%, transparent);
+}
+.ah-chip.sel { user-select: all; -webkit-user-select: all; }
+.ah-foot { color: var(--hint); font-size: 12.5px; margin-top: 12px; }
+
+/* ---------- bosqichlar: 📥 → 📅 → 💰 → ✅ ---------- */
+.pipe { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pipe-step { position: relative; display: grid; justify-items: center; gap: 5px; text-align: center; }
+.pipe-step::before {       /* oldingi bosqichdan kelayotgan chiziq */
+  content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 3px; border-radius: 3px;
+  background: var(--separator);
+}
+.pipe-step:first-child::before { display: none; }
+.pipe-step.done::before { background: var(--ok); }
+.pipe-step .dot {
+  position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 14px; background: var(--section); border: 2px solid var(--separator);
+}
+.pipe-step.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; }
+.pipe-step.cur .dot { border-color: var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent); }
+.pipe-step .lbl { font-size: 11.5px; line-height: 1.2; color: var(--hint); overflow-wrap: anywhere; }
+.pipe-step.done .lbl, .pipe-step.cur .lbl { color: var(--text); font-weight: 600; }
+.pipe.off .pipe-step:not(.done) { opacity: .45; }
+
+/* ---------- bo'lim kartasi ---------- */
+.sec { margin-top: 12px; padding: 14px; border-radius: var(--radius); background: var(--section); box-shadow: var(--shadow); }
+.sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sec-ic {
+  width: 30px; height: 30px; border-radius: 9px; flex: none; display: grid; place-items: center; font-size: 15px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--section));
+}
+.sec-t { flex: 1; min-width: 0; font-weight: 600; }
+.sec-head .link-btn.small { flex: none; padding: 4px 2px; }
+.sec .kv, .result-card .kv { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.sec-hint { color: var(--hint); font-size: 13.5px; line-height: 1.4; margin: -4px 0 10px; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 14.5px; }
+.note-text.muted { color: var(--hint); }
+.sal-line {
+  padding: 10px 12px; border-radius: 12px; line-height: 1.4;
+  background: color-mix(in srgb, var(--hint) 9%, transparent);
+}
+.sal-line.s-candidate_offered { background: color-mix(in srgb, var(--warn) 13%, transparent); }
+.sal-line.s-agreed { background: color-mix(in srgb, var(--ok) 13%, transparent); font-weight: 600; }
+
+/* ---------- qaror plitkalari + ochiladigan forma ---------- */
+.act-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.act-grid.one { grid-template-columns: 1fr; }
+.act-tile {
+  --t: var(--accent);
+  display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 78px; padding: 10px 6px;
+  border-radius: 14px; cursor: pointer; color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--t) 24%, var(--separator));
+  background: color-mix(in srgb, var(--t) 7%, var(--section));
+  transition: transform .12s ease, background .15s, border-color .15s, box-shadow .15s;
+}
+.act-tile .at-ic { font-size: 22px; line-height: 1; }
+.act-tile .at-l { font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.act-tile:active { transform: scale(.96); }
+.act-tile.on {
+  border-color: var(--t); background: color-mix(in srgb, var(--t) 16%, var(--section));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--t) 18%, transparent);
+}
+.act-grid.one .act-tile { grid-auto-flow: column; justify-content: center; min-height: 52px; }
+.t-ok { --t: var(--ok); } .t-info { --t: #2f80ed; } .t-warn { --t: var(--warn); } .t-off { --t: var(--off); }
+.sheet {
+  margin-top: 12px; padding: 14px; border-radius: 14px; border: 1.5px solid var(--separator);
+  background: color-mix(in srgb, var(--hint) 5%, var(--section)); animation: sheet-in .18s ease-out;
+}
+.sheet[hidden] { display: none; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.sheet-head b { font-size: 16px; }
+.sheet-x {
+  width: 32px; height: 32px; border-radius: 50%; border: 0; flex: none; cursor: pointer; font-size: 14px;
+  background: color-mix(in srgb, var(--hint) 14%, transparent); color: var(--hint);
+}
+.sheet .page-hint { margin: 10px 0 0; }
+.sheet .notice { margin: 10px 0 0; }
+.form-note { color: var(--hint); font-size: 13.5px; line-height: 1.4; margin: 8px 2px 0; }
+.pick-col { display: grid; gap: 8px; }
+.btn.opt-btn { justify-content: flex-start; text-align: left; font-weight: 500; min-height: 44px; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- qabul natijasi ---------- */
+.result-card {
+  margin-top: 12px; padding: 14px; border-radius: var(--radius); box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--ok) 8%, var(--section));
+  border: 1.5px solid color-mix(in srgb, var(--ok) 35%, transparent); animation: sheet-in .22s ease-out;
+}
+.rc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.rc-ic {
+  width: 42px; height: 42px; border-radius: 12px; flex: none; display: grid; place-items: center; font-size: 22px;
+  background: color-mix(in srgb, var(--ok) 20%, var(--section));
+}
+.rc-t { font-weight: 700; }
+.rc-sub { color: var(--hint); font-size: 13.5px; margin-top: 2px; }
+.result-card .notice { margin: 10px 0 0; }
+
+/* ---------- ro'yxat qatori + yon tugma (rahbar: 🪪 hujjatlar) ---------- */
+.row.split { padding: 0; gap: 0; align-items: stretch; cursor: default; }
+.row.split:active { background: transparent; }
+.row-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.row-side {
+  flex: none; width: 56px; border: 0; cursor: pointer; font-size: 20px; background: none;
+  border-left: 1px solid var(--separator);
+}
+.row-main:active, .row-side:active { background: var(--surface); }
+.row-side[disabled] { opacity: .5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .result-card { animation: none; }
+  .act-tile, .fav { transition: none; }
+}

@@ -276,6 +276,20 @@ class Upload(BaseModel):
     data: str = Field(..., max_length=MAX_UPLOAD_B64, description="Fayl, base64 (maks. 8 MB)")
 
 
+def decode_image(b64):
+    """Ilovadan kelgan rasm (base64) → baytlar. Hajm va turi serverda tekshiriladi
+    (mijoz yuborgan mime ga ishonilmaydi)."""
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise ApiError(422, "bad_file", "Rasm buzilgan.")
+    if not raw or len(raw) > MAX_UPLOAD_BYTES:
+        raise ApiError(413, "too_large", "Rasm juda katta (maks. 8 MB).")
+    if _sniff(raw) not in IMAGE_TYPES:
+        raise ApiError(422, "bad_type", "Faqat rasm (JPG/PNG) yuklang.")
+    return raw
+
+
 async def _store_file(tg, raw, filename, as_photo):
     """Faylni foydalanuvchining bot chatiga yuborib, Telegram file_id ni oladi va
     xabarni darrov o'chiradi — bot bilan bir xil (file_id) saqlanadi."""
@@ -479,7 +493,19 @@ async def manager_employees(branch_id: Optional[int] = None, me=Depends(current_
         "user_id": p["user_id"], "full_name": p.get("full_name"), "position": p.get("position"),
         "phone": p.get("phone"), "rest_day": p.get("rest_day"),
         "work_hours": p.get("work_hours"), "emp_status": p.get("emp_status"),
+        # Fayllar berilmaydi (maxfiy) — faqat bor-yo'qligi; ko'rish «🪪» → bot chatiga
+        "has_documents": bool(p.get("passport_front") or p.get("passport_back")
+                              or p.get("diploma_file")),
     } for p in sorted(rows, key=lambda r: (r.get("full_name") or "").lower())])
+
+
+@router.post("/manager/employees/{uid}/documents",
+             summary="🪪 Filial xodimining pasport/diplomini bot chatiga yuborish")
+async def manager_employee_documents(uid: int, me=Depends(current_user)):
+    from services.hiring import send_employee_documents
+    user = _manager_only(me)
+    _rate_limit(me["tg"], "write")
+    return ok(await _mgr(send_employee_documents(get_bot(), user, me["tg"], uid)))
 
 
 @router.get("/manager/plans", summary="Kunlik dam olish rejalari (bugun/ertaga)")
@@ -664,16 +690,7 @@ async def manager_tech_issue(body: TechIssue, me=Depends(current_user)):
     # Telegram'ga hech narsa yuborilmasidan oldin tekshiruv
     await _mgr(mgr.validate_tech_issue(details, body.category, body.priority, body.deadline,
                                        has_photo=bool(body.photo)))
-    raw = None
-    if body.photo:
-        try:
-            raw = base64.b64decode(body.photo, validate=True)
-        except (binascii.Error, ValueError):
-            raise ApiError(422, "bad_file", "Rasm buzilgan.")
-        if not raw or len(raw) > MAX_UPLOAD_BYTES:
-            raise ApiError(413, "too_large", "Rasm juda katta (maks. 8 MB).")
-        if _sniff(raw) not in IMAGE_TYPES:
-            raise ApiError(422, "bad_type", "Faqat rasm (JPG/PNG) yuklang.")
+    raw = decode_image(body.photo) if body.photo else None
     bot = get_bot()
     text = "🔧 <b>Texnik nosozlik</b> (ilovadan)" + (f"\n\n{esc(details)}" if details else "")
     try:

@@ -112,6 +112,8 @@
       dayoffReq: "Dam olish kunini almashtirish", probation: "Ishga chiqishi kutilmoqda",
       approve: "Tasdiqlash", reject: "Rad etish", arrived: "Ishga keldi", notArrived: "Kelmadi",
       noRequests: "Hozircha kutayotgan so'rov yo'q.", noEmployees: "Filialda xodim yo'q.",
+      docsToBot: "Hujjatlarni botga yuborish", docsSent: "Hujjatlar bot chatingizga yuborildi ✅ ({0} ta fayl)",
+      docsFailed: "Hujjatni ko'rsatib bo'lmadi — bot chatingizdagi xabarga qarang ⚠️",
       position: "Lavozim", count: "Nechta xodim kerak", gender: "Kim kerak", shift: "Smena",
       experience: "Tajriba", details: "Qo'shimcha izoh (ixtiyoriy)", sendToHr: "HR ga yuborish",
       vacancySent: "So'rov HR ga yuborildi ✅",
@@ -210,6 +212,8 @@
       dayoffReq: "Смена выходного дня", probation: "Ожидается выход на работу",
       approve: "Подтвердить", reject: "Отклонить", arrived: "Вышел на работу", notArrived: "Не вышел",
       noRequests: "Ожидающих запросов нет.", noEmployees: "В филиале нет сотрудников.",
+      docsToBot: "Отправить документы в бот", docsSent: "Документы отправлены в чат бота ✅ (файлов: {0})",
+      docsFailed: "Не удалось показать документы — смотрите сообщение в чате бота ⚠️",
       position: "Должность", count: "Сколько сотрудников нужно", gender: "Кто нужен", shift: "Смена",
       experience: "Опыт", details: "Комментарий (необязательно)", sendToHr: "Отправить в HR",
       vacancySent: "Запрос отправлен в HR ✅",
@@ -997,12 +1001,25 @@
     const list = await loadEmployees();
     box.replaceChildren();
     if (!list.length) return box.append(emptyState("👥", t("noEmployees")));
-    box.append(h("div", { class: "list" }, ...list.map((e) => h("button", { class: "row", type: "button",
-      onclick: () => { MGR.finePick = e.user_id; go("#/manager/fine"); } },
-      h("span", { class: "ico", "aria-hidden": "true" }, "👤"),
-      h("span", { class: "body" }, h("div", { class: "title" }, e.full_name || "—"),
-        h("div", { class: "meta" }, [e.position, e.phone, e.rest_day ? t("restDay", e.rest_day) : null].filter(Boolean).join(" · "))),
-      h("span", { class: "chev", "aria-hidden": "true" }, "💸")))));
+    // Qator: bosilsa — jarima formasi; 🪪 — pasport/diplom rahbarning bot chatiga (maxfiy, ilovaga berilmaydi)
+    const docs = async (ev, e) => {
+      const b = ev.currentTarget;
+      b.disabled = true;
+      try {
+        const r = await api("POST", `/manager/employees/${e.user_id}/documents`);
+        if (!r || !r.sent) throw new Error(t("docsFailed"));
+        haptic("success");
+        toast(t("docsSent", r.sent));
+      } catch (err) { toast(err.message, true); } finally { b.disabled = false; }
+    };
+    box.append(h("div", { class: "list" }, ...list.map((e) => h("div", { class: "row split" },
+      h("button", { class: "row-main", type: "button", onclick: () => { MGR.finePick = e.user_id; go("#/manager/fine"); } },
+        h("span", { class: "ico", "aria-hidden": "true" }, "👤"),
+        h("span", { class: "body" }, h("div", { class: "title" }, e.full_name || "—"),
+          h("div", { class: "meta" }, [e.position, e.phone, e.rest_day ? t("restDay", e.rest_day) : null].filter(Boolean).join(" · "))),
+        h("span", { class: "chev", "aria-hidden": "true" }, "💸")),
+      e.has_documents ? h("button", { class: "row-side", type: "button", "aria-label": t("docsToBot"), title: t("docsToBot"),
+                                      onclick: (ev) => docs(ev, e) }, "🪪") : null))));
   }
 
   function labeled(label, control) {
@@ -1354,6 +1371,8 @@
     renderError, labeled, select, me: () => ME, lang: () => LANG,
     // dizayn bloklari
     tiles, pageHead, emptyState, hintBox, group, chips, toggleSwitch, textArea, splitIcon,
+    // rasm yuklash (texnik natija rasmi va h.k.)
+    compressImage, toBase64, maxBytes: MAX_BYTES,
   };
 
   // ---------------- ISHGA TUSHIRISH ----------------

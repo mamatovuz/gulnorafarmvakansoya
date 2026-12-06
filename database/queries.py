@@ -897,6 +897,24 @@ async def set_application_comment(aid, comment):
         await db.close()
 
 
+async def set_application_status_if(aid, status, handled_by, allowed):
+    """Holatni faqat `allowed` holatlardan o'zgartiradi (atomik). Masalan qabul
+    qilingan ariza «kutish»ga yoki «suhbat»ga tushib ketmasin. True/False."""
+    allowed = tuple(allowed)
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE applications SET status=?, handled_by=?, "
+            "handled_at=datetime('now','+5 hours') "
+            f"WHERE id=? AND status IN ({','.join('?' * len(allowed))})",
+            (status, handled_by, aid, *allowed),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
 # ---------------- XODIM PROFILLARI / FORMA / JARIMALAR ----------------
 async def upsert_employee_profile(
     user_id, application_id, role, position, branch_id=None, uniform_status=None,
@@ -3011,6 +3029,36 @@ async def get_dismissed_record(did):
         await db.close()
 
 
+async def claim_dismissed_rehire(did):
+    """«♻️ Ishga qayta olish» ni band qiladi (atomik): yozuv hali qaytarilmagan
+    bo'lsa rehired=1 qo'yib True, aks holda False. Bot va ilova bir vaqtda
+    bosilsa ham xodim bir marta qayta olinadi."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE dismissed_employees SET rehired=1, "
+            "rehired_at=datetime('now','+5 hours') "
+            "WHERE id=? AND COALESCE(rehired,0)=0",
+            (did,),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def release_dismissed_rehire(did):
+    """Qayta olish oxiriga yetmasa (xato) — band qilishni bekor qiladi."""
+    db = await _conn()
+    try:
+        await db.execute(
+            "UPDATE dismissed_employees SET rehired=0, rehired_at=NULL WHERE id=?", (did,)
+        )
+        await db.commit()
+    finally:
+        await db.close()
+
+
 async def mark_dismissed_rehired(did):
     """Arxiv yozuvini «ishga qayta olingan» deb belgilaydi."""
     db = await _conn()
@@ -4716,6 +4764,28 @@ async def agree_salary(aid):
         )
         await db.commit()
         return amount
+    finally:
+        await db.close()
+
+
+async def agree_salary_if(aid):
+    """HR nomzod taklif qilgan summaga rozi bo'ladi — faqat navbat HR da bo'lsa
+    (pending + taklif nomzoddan). Atomik: ikki marta bosilsa ham bir marta.
+    Kelishilgan summa yoki None."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE applications SET salary_status='agreed' WHERE id=? "
+            "AND salary_status='pending' AND salary_offer_by='candidate'",
+            (aid,),
+        )
+        if cur.rowcount <= 0:
+            await db.rollback()
+            return None
+        cur = await db.execute("SELECT offered_salary FROM applications WHERE id=?", (aid,))
+        row = await cur.fetchone()
+        await db.commit()
+        return row["offered_salary"] if row else None
     finally:
         await db.close()
 
