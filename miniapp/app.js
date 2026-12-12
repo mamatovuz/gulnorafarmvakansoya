@@ -1586,6 +1586,47 @@
   };
 
   // ---------------- ISHGA TUSHIRISH ----------------
+  /* 🔒 Ekran kattalashmasin: ikki marta bosish va ikki barmoq bilan cho'zish (zoom) o'chiq.
+   * viewport meta + CSS `touch-action: pan-x pan-y` asosiy himoya; quyidagilar — ularni
+   * to'liq hurmat qilmaydigan iOS WebView va eski Android klientlari uchun. */
+  (function lockZoom() {
+    const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+    ["gesturestart", "gesturechange", "gestureend"].forEach((ev) => document.addEventListener(ev, stop, { passive: false }));
+    document.addEventListener("touchmove", (e) => {
+      if (e.touches.length > 1 || (e.scale !== undefined && e.scale !== 1)) stop(e);
+    }, { passive: false });
+    // Ikki marta tez bosish: zoom o'rniga oddiy bosish bo'lib qoladi (tugma baribir ishlaydi).
+    // Faqat haqiqiy «tap» lar hisoblanadi — barmoq surilgan bo'lsa (scroll) tegilmaydi.
+    let lastTap = 0, sx = 0, sy = 0, moved = false;
+    document.addEventListener("touchstart", (e) => {
+      const p = e.touches[0];
+      sx = p ? p.clientX : 0; sy = p ? p.clientY : 0;
+      moved = e.touches.length > 1;
+    }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      const p = e.touches[0];
+      if (p && Math.abs(p.clientX - sx) + Math.abs(p.clientY - sy) > 10) moved = true;
+    }, { passive: true });
+    document.addEventListener("touchend", (e) => {
+      if (moved || e.touches.length) { lastTap = 0; return; }
+      const now = Date.now();
+      const quick = now - lastTap < 320;
+      lastTap = quick ? 0 : now;
+      if (!quick || !e.cancelable) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t || t.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      const target = t.closest("button, a, label, summary, [role='button'], [role='radio']") || t;
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    }, { passive: false });
+    document.addEventListener("dblclick", stop, { passive: false });
+    // Kompyuter (Telegram Desktop): Ctrl + g'ildirak / Ctrl +/− bilan ham kattalashmasin
+    document.addEventListener("wheel", (e) => { if (e.ctrlKey) stop(e); }, { passive: false });
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && ["+", "=", "-", "_", "0"].includes(e.key)) stop(e);
+    });
+  })();
+
   // Katta sarlavha pastga surilganda ixchamlashadi (gisterezis — chegarada titramasin)
   let scrollTick = false;
   window.addEventListener("scroll", () => {
@@ -1620,9 +1661,27 @@
     try { tg.setBackgroundColor("secondary_bg_color"); } catch (_) { /* eski klient */ }
     // Ro'yxatni pastga surganda ilova tasodifan yopilib ketmasin (Bot API 7.7+)
     try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (_) { /* eski klient */ }
+    goFullscreen();
     tg.BackButton.onClick(onBack);
     openDeepLink();
     render();
+  }
+  /** 📱 To'liq ekran (Bot API 8.0+). Faqat telefonda — kompyuterda butun monitorni egallamasin.
+   *  Telegram tepadagi «Yopish»/«⋯» tugmalari ostidagi joyni CSS o'zgaruvchilari bilan beradi
+   *  (--tg-safe-area-inset-*, --tg-content-safe-area-inset-*) — styles.css shularni hisobga oladi. */
+  function goFullscreen() {
+    const root = document.documentElement;
+    const sync = () => root.classList.toggle("fullscreen", !!tg.isFullscreen);
+    try {
+      tg.onEvent("fullscreenChanged", sync);
+      tg.onEvent("fullscreenFailed", sync);
+    } catch (_) { /* eski klient */ }
+    const phone = ["ios", "android", "android_x"].includes(tg.platform);
+    const ok = typeof tg.requestFullscreen === "function" && (!tg.isVersionAtLeast || tg.isVersionAtLeast("8.0"));
+    if (phone && ok && !tg.isFullscreen) {
+      try { tg.requestFullscreen(); } catch (_) { /* klient ruxsat bermadi — oddiy (kengaytirilgan) rejim qoladi */ }
+    }
+    sync();
   }
   /** ?go=hr/app/12 → #/hr/app/12 (faqat xavfsiz belgilar; tarixga yozilmaydi). */
   function openDeepLink() {

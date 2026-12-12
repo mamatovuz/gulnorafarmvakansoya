@@ -5,7 +5,7 @@ Har panel uchun: ruxsat (boshqa rol — 403), kamida bitta to'liq amal
 qayta ishlamaydi)."""
 import pytest
 
-from conftest import sql
+from conftest import run, sql
 from test_hr_flows import FakeCall, buttons
 from test_miniapp_api import H, UploadBot
 
@@ -233,10 +233,21 @@ def test_hr_application_reject_template_once(env, bot):
     r = env.post(f"{APP}/hr/applications/901/reject", headers=H(HR_TG),
                  json={"template": "no_vacancy"})
     assert r.status_code == 200 and r.json()["data"]["delivered"] is True
-    assert "bo'sh ish o'rni" in _to(bot, CAND_TG)[-1]["text"]
-    row = sql(env, "SELECT status, handled_by, hr_comment FROM applications WHERE id=901")[0]
+    from utils import REJECT_REASON_TEMPLATES
+    label, text = REJECT_REASON_TEMPLATES["no_vacancy"]
+    # Nomzodga FAQAT tayyor matnning o'zi boradi — sarlavha/chiziq yo'q
+    assert _to(bot, CAND_TG)[-1]["text"] == text
+    row = sql(env, "SELECT status, handled_by, hr_comment, reject_reason FROM applications "
+                   "WHERE id=901")[0]
     assert row["status"] == "rejected" and row["handled_by"] == 7701
-    assert row["hr_comment"].startswith("Tayyor rad javobi")
+    assert row["hr_comment"] == text and row["reject_reason"] == label
+    # Nomzod o'z arizasini ochsa — javob matnining o'zi, HR sarlavhasisiz
+    from utils import application_caption
+    from database import queries as q
+    a = run(env, q.get_application, 901)
+    cap = application_caption(a, for_candidate=True)
+    assert "Assalomu alaykum" in cap and "Tayyor rad javobi" not in cap and "— — —" not in cap
+    assert label not in cap
     sent = len(_to(bot, CAND_TG))
     assert env.post(f"{APP}/hr/applications/901/reject", headers=H(ADM_TG),
                     json={"reason": "yana"}).status_code == 409

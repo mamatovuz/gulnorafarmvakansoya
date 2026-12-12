@@ -51,6 +51,7 @@
       aWait: "Kutish", aReject: "Rad etish", aReaccept: "Boshidan qabul qilish",
       secInfo: "Nomzod ma'lumotlari", secInterview: "Suhbat", secSalary: "Oylik kelishuvi", secNote: "HR izohi",
       secPresence: "Ishga chiqish", secTools: "Qo'shimcha",
+      secRejected: "Rad javobi", rejSentText: "Nomzodga aynan shu matn yuborildi:",
       favAdd: "Saralanganlarga qo'shish", favOn: "Saralangan", favAdded: "Saralanganlarga qo'shildi ⭐",
       favRemoved: "Saralanganlardan olindi",
       toBot: "📨 Kartochkani botga", toBotOk: "Kartochka bot chatingizga yuborildi ✅",
@@ -225,6 +226,7 @@
       aWait: "В ожидание", aReject: "Отклонить", aReaccept: "Принять заново",
       secInfo: "Данные кандидата", secInterview: "Собеседование", secSalary: "Согласование зарплаты", secNote: "Заметка HR",
       secPresence: "Выход на работу", secTools: "Дополнительно",
+      secRejected: "Ответ об отказе", rejSentText: "Кандидату отправлен именно этот текст:",
       favAdd: "В избранное", favOn: "В избранном", favAdded: "Добавлено в избранное ⭐", favRemoved: "Убрано из избранного",
       toBot: "📨 Карточку в бот", toBotOk: "Карточка отправлена в чат бота ✅",
       msgCand: "💬 Сообщение кандидату", msgPh: "Текст сообщения кандидату…", msgSent: "Сообщение отправлено кандидату ✅",
@@ -738,6 +740,7 @@
     if (tab === "app" && parts[1]) return hrApplication(Number(parts[1]));
     if (tab === "reg" && parts[1]) return hrStaffReg(Number(parts[1]));
     if (tab === "vacancies" && parts[1] && X()) return X().hrVacancyPage(parts[1]);
+    if (tab === "chat" && parts[1] && AI()) return AI().hrChat(Number(parts[1]));
     STATE.ret = tab ? `#/hr/${tab}` : null;
     const home = HR.home || (HR.home = await api("GET", "/hr"));
     HR.branches = home.branches;
@@ -746,6 +749,7 @@
     const box = shell("hr", "👨‍💼", [
       ["regs", T("tRegs"), c.staff_regs, T("hRegs")], ["requests", T("tReqs"), reqs, T("hReqs")],
       ["mreq", T("tMgrReq"), c.manager_requests, T("hMgrReq")], ["apps", T("tApps"), c.apps_new, T("hApps")],
+      AI() ? ["chats", AT("tChats"), c.ai_unread || 0, AT("hChats")] : null,
       ["probation", T("tProb"), c.prob_awaiting, T("hProb")], ["staff", T("tStaff"), 0, T("hStaff"), c.employees],
       ["dismissed", T("tDismissed"), 0, T("hDismissed")], ["broadcast", T("tBroadcast"), 0, T("hBroadcast")],
       ["update", T("tUpdTrack"), 0, T("hUpdTrack")],
@@ -759,6 +763,7 @@
     const views = { regs: hrRegs, requests: hrRequests, mreq: hrMgrReqs, apps: hrApps, probation: hrProbation,
                     staff: hrStaff, dismissed: hrDismissed, broadcast: hrBroadcast,
                     update: (b) => updTracker(b, "/hr"), pool: (b) => AI().pool(b, parts[1]),
+                    chats: (b) => AI().chatList(b),
                     vacancies: (b) => X().hrVacancies(b), advance: (b) => X().hrAdvance(b) };
     await view(box, () => views[tab](box, home));
   };
@@ -1189,10 +1194,17 @@
           noteText.classList.toggle("muted", !r.hr_comment);
           noteForm.hidden = true;
         } }));
-      const noteSec = sec("🗒", T("secNote"), h("button", { class: "link-btn small", type: "button", onclick: () => {
-        noteForm.hidden = !noteForm.hidden;
-        if (!noteForm.hidden) note.ta.focus();
-      } }, T("edit")), noteText, noteForm);
+      // Rad etilgan arizada hr_comment — nomzodga yuborilgan matnning o'zi (sarlavhasiz):
+      // tahrirlanmaydi, sabab alohida ko'rsatiladi
+      const rejected = a.status === "rejected";
+      const noteSec = rejected ? (a.hr_comment || a.reject_reason ? sec("❌", T("secRejected"),
+        a.reject_reason ? badge(a.reject_reason, "off") : null,
+        a.hr_comment ? h("div", { class: "sec-hint" }, T("rejSentText")) : null,
+        a.hr_comment ? h("div", { class: "note-text sent-text" }, a.hr_comment) : null) : null)
+        : sec("🗒", T("secNote"), h("button", { class: "link-btn small", type: "button", onclick: () => {
+          noteForm.hidden = !noteForm.hidden;
+          if (!noteForm.hidden) note.ta.focus();
+        } }, T("edit")), noteText, noteForm);
 
       // --- 🧰 Nomzodga xabar · kartochkani botga ---
       const msg = g.textArea(3500, T("msgPh"));
@@ -1450,14 +1462,22 @@
   P.routes.director = async (parts) => {
     const tab = parts[0];
     if (tab === "emp" && parts[1]) return dirEmployee(Number(parts[1]));
+    const AN = window.GFAN;
+    // Bosh sahifada (bo'lim tanlanmagan) — «Bu oy qisqacha» puls kartasi (asinxron yuklanadi)
+    const pulseSlot = !tab && AN ? h("div", { class: "an-pulse-slot" }) : null;
     const box = shell("director", "📈", [
+      AN ? ["analytics", AN.N("tAn"), 0, AN.N("hAn")] : null,
       ["stats", T("tStats"), 0, T("hStats")], ["branches", T("tBranches"), 0, T("hBranches")],
       ["staff", T("tStaff"), 0, T("hStaffView")], ["fines", T("tFines"), 0, T("hFines")],
       ["fine", T("tFine"), 0, T("hFine")], ["reports", T("tReports"), 0, T("hReports")],
       AI() ? ["ai", AT("tDirAi"), 0, AT("hDirAi")] : null,
-    ].filter(Boolean), tab);
-    if (!box) return;
-    const views = { stats: dirStats, branches: dirBranches, staff: dirStaff, fines: (b) => finesControl(b, "director", false),
+    ].filter(Boolean), tab, { summary: pulseSlot });
+    if (!box) {
+      if (pulseSlot) AN.pulse().then((n) => { if (n) pulseSlot.replaceChildren(n); });
+      return;
+    }
+    const views = { analytics: (b) => AN.view(b), stats: dirStats, branches: dirBranches, staff: dirStaff,
+                    fines: (b) => finesControl(b, "director", false),
                     fine: dirFine, reports: (b) => reportsView(b, "director"), ai: (b) => AI().director(b, parts[1]) };
     await view(box, () => views[tab](box));
   };
@@ -1975,5 +1995,5 @@
 
   // ai.js (va boshqa modullar) uchun umumiy yordamchilar
   P.ui = { T, qs, join, dt, view, fill, add, sec, badge, kpis, kv, card, act, notice, emptyEl, money, SKIP,
-           page, subTabs, searchBar, branchSelect, withReason };
+           page, subTabs, searchBar, branchSelect, withReason, initials };
 })();

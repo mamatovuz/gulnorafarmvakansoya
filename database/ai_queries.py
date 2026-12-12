@@ -15,7 +15,7 @@ def _row(r):
     if r is None:
         return None
     d = dict(r)
-    for key, default in (("messages", []), ("report", None)):
+    for key, default in (("messages", []), ("report", None), ("analysis", None)):
         raw = d.get(key)
         if isinstance(raw, str):
             try:
@@ -75,6 +75,24 @@ async def usage_period(period):
     last_error = await _fetchone(
         "SELECT error, created_at, provider FROM ai_usage WHERE ok=0 ORDER BY id DESC LIMIT 1")
     return rows, (dict(last_error) if last_error else None)
+
+
+async def month_tokens(period=None):
+    """Shu (yoki berilgan YYYY-MM) oydagi jami tokenlar — oylik limit uchun."""
+    row = await _fetchone(
+        "SELECT COALESCE(SUM(input_tokens + output_tokens),0) AS t FROM ai_usage "
+        "WHERE substr(created_at,1,7)=" + ("?" if period else "substr(datetime('now','+5 hours'),1,7)"),
+        (period,) if period else ())
+    return int(row["t"] if row else 0)
+
+
+async def usage_by_purpose(period):
+    """Token qayerga ketyapti: suhbat / baholash / hisobot / ovoz / sinov."""
+    return await _fetchall(
+        "SELECT purpose, COUNT(*) AS calls, SUM(ok=0) AS errors, "
+        "COALESCE(SUM(input_tokens),0) AS input_tokens, COALESCE(SUM(output_tokens),0) AS output_tokens "
+        "FROM ai_usage WHERE substr(created_at,1,7)=? GROUP BY purpose ORDER BY "
+        "SUM(input_tokens + output_tokens) DESC", (period,))
 
 
 # ================= SUHBATLAR =================
@@ -145,8 +163,60 @@ async def release_busy(iid):
 async def save_messages(iid, messages, turns, channel=None):
     await _execute(
         "UPDATE ai_interviews SET messages=?, turns=?, channel=COALESCE(?, channel), "
-        "error=NULL WHERE id=?",
+        f"error=NULL, last_at={NOW} WHERE id=?",
         (json.dumps(messages, ensure_ascii=False), int(turns), channel, iid))
+
+
+async def save_analysis(iid, analysis):
+    """AI ning arizani dastlabki tahlili (moslik, aniqlanadigan jihatlar, savollar rejasi)."""
+    await _execute("UPDATE ai_interviews SET analysis=? WHERE id=?",
+                   (json.dumps(analysis, ensure_ascii=False), iid))
+
+
+def events_count(iv):
+    """HR uchun «voqealar» soni: xabarlar + baho (o'qilmaganlarni hisoblash uchun)."""
+    return len(iv.get("messages") or []) + (1 if iv.get("status") == "evaluated" else 0)
+
+
+async def mark_seen(iid, events):
+    """HR chatni ochdi — shu paytgacha bo'lgan voqealar o'qilgan."""
+    await _execute("UPDATE ai_interviews SET hr_seen=MAX(COALESCE(hr_seen,0), ?) WHERE id=?",
+                   (int(events), iid))
+
+
+async def chat_rows(days=180, limit=400):
+    """💬 HR chat ro'yxati: so'nggi arizalar + har birining oxirgi AI suhbati
+    (oxirgi faollik bo'yicha, yangilari yuqorida)."""
+    rows = await _fetchall(
+        f"""SELECT a.id AS aid, a.full_name, a.status AS app_status, a.created_at AS app_at,
+                   a.favorite, a.phone, a.user_id, a.accept_kind,
+                   COALESCE(v.title, a.position) AS position,
+                   b.name AS branch_name, u.tg_id AS applicant_tg,
+                   i.id AS iid, i.status, i.messages, i.turns, i.score, i.verdict,
+                   i.analysis, i.hr_seen, i.error, i.created_at AS iv_at,
+                   COALESCE(i.last_at, i.created_at) AS iv_last
+            FROM applications a
+            LEFT JOIN vacancies v ON v.id=a.vacancy_id
+            LEFT JOIN branches b ON b.id=COALESCE(a.branch_id, v.branch_id)
+            LEFT JOIN users u ON u.id=a.user_id
+            LEFT JOIN ai_interviews i ON i.id=(SELECT MAX(id) FROM ai_interviews
+                                               WHERE application_id=a.id)
+            WHERE a.created_at >= datetime('now','+5 hours','-{int(days)} days')
+            ORDER BY MAX(COALESCE(i.last_at, i.created_at, a.created_at), a.created_at) DESC,
+                     a.id DESC
+            LIMIT {int(limit)}""")
+    return [_row(r) for r in rows]
+
+
+async def unread_chats_count():
+    """HR bosh sahifasi: yangi xabari yoki yangi bahosi bor (ko'rilmagan) AI suhbatlar."""
+    rows = await _fetchall(
+        "SELECT i.messages, i.status, i.hr_seen FROM ai_interviews i "
+        "JOIN applications a ON a.id=i.application_id "
+        "WHERE i.id=(SELECT MAX(id) FROM ai_interviews WHERE application_id=i.application_id) "
+        "AND a.status NOT IN ('accepted','rejected') "
+        "AND COALESCE(i.last_at, i.created_at) >= datetime('now','+5 hours','-60 days')")
+    return sum(1 for r in rows if events_count(_row(r)) > int(r.get("hr_seen") or 0))
 
 
 async def set_error(iid, error):
@@ -156,7 +226,8 @@ async def set_error(iid, error):
 async def save_evaluation(iid, score, verdict, report, provider, model):
     await _execute(
         f"UPDATE ai_interviews SET status='evaluated', score=?, verdict=?, report=?, "
-        f"provider=?, model=?, error=NULL, evaluated_at={NOW}, hr_feedback=NULL WHERE id=?",
+        f"provider=?, model=?, error=NULL, evaluated_at={NOW}, last_at={NOW}, "
+        f"hr_feedback=NULL WHERE id=?",
         (int(score), verdict, json.dumps(report, ensure_ascii=False), provider, model, iid))
 
 

@@ -5883,18 +5883,19 @@ async def panel_overview():
 
 
 async def reject_application_if(aid, handled_by, comment, allowed=("new", "interview",
-                                                                  "waiting")):
+                                                                  "waiting"), reason=None):
     """Arizani ATOMIK rad etadi: faqat holati `allowed` ichida bo'lsa (bot va
     Mini App bir vaqtda bossa ham nomzodga ikki marta rad javobi bormaydi).
-    True — shu chaqiruv rad etdi."""
+    comment — nomzodga yuborilgan matnning O'ZI; reason — qaysi tayyor javob /
+    HR yozgan sabab (faqat HR ko'radi). True — shu chaqiruv rad etdi."""
     marks = ",".join("?" for _ in allowed)
     db = await _conn()
     try:
         cur = await db.execute(
             f"UPDATE applications SET status='rejected', handled_by=?, "
-            f"handled_at=datetime('now','+5 hours'), hr_comment=? "
+            f"handled_at=datetime('now','+5 hours'), hr_comment=?, reject_reason=? "
             f"WHERE id=? AND status IN ({marks})",
-            (handled_by, comment, aid, *allowed),
+            (handled_by, comment, (reason or "")[:300] or None, aid, *allowed),
         )
         await db.commit()
         return cur.rowcount > 0

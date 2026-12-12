@@ -40,6 +40,11 @@ async def _handled(table, rid):
 # ================= BOSH SAHIFA =================
 async def dashboard():
     counts = await q.hr_dashboard_counts()
+    try:   # 💬 AI chatlar: yangi javobi / bahosi ko'rilmaganlar
+        from database import ai_queries as aq
+        counts["ai_unread"] = await aq.unread_chats_count()
+    except Exception:
+        counts["ai_unread"] = 0
     branches = [{"id": b["id"], "name": b["name"]} for b in await q.list_branches()]
     return {"counts": counts, "branches": branches}
 
@@ -487,7 +492,8 @@ def application_brief(a):
 APP_FIELDS = ("birth_date", "gender", "city", "district", "address", "position_extra",
               "shift", "education", "exp_years", "prev_years", "marital", "children",
               "prev_salary", "expected_salary", "languages", "computer_level",
-              "work_intent", "reason", "hr_comment", "offered_salary", "accept_kind")
+              "work_intent", "reason", "hr_comment", "offered_salary", "accept_kind",
+              "reject_reason")
 
 
 async def applications(status="new", limit=50):
@@ -549,12 +555,14 @@ async def reject_application(bot, user, actor_tg, aid, template=None, reason=Non
     a = await q.get_application(aid)
     if not a:
         raise ActionError("not_found", "Ariza topilmadi.")
+    # Nomzodga FAQAT javob matnining o'zi boradi va kartasida ham shu ko'rinadi;
+    # qaysi tayyor javob tanlangani — alohida (reject_reason, faqat HR uchun)
     if template in REJECT_REASON_TEMPLATES:
         label, notice = REJECT_REASON_TEMPLATES[template]
-        saved, html = f"Tayyor rad javobi: {label}\n— — — — —\n{notice}", notice
+        saved, html, why = notice, esc(notice), label
     elif template in ("lat", "cyr"):
         label, notice = await effective_reject_template(template)
-        saved, html = f"Standart rad javobi ({label})\n— — — — —\n{notice}", notice
+        saved, html, why = notice, esc(notice), f"📄 Standart javob ({label})"
     else:
         reason = (reason or "").strip()[:1000]
         if not reason:
@@ -563,11 +571,11 @@ async def reject_application(bot, user, actor_tg, aid, template=None, reason=Non
         tail = ("\n\nBoshqa vakansiyalarga ariza topshirishingiz mumkin. "
                 "Omad tilaymiz!")
         head = "😔 «{}» vakansiyasi bo'yicha arizangiz bu safar ma'qullanmadi."
-        plain = head.format(title) + (f"\n\nSabab: {reason}" if reason != "-" else "") + tail
-        html = head.format(esc(title)) + (
-            f"\n\nSabab: {esc(reason)}" if reason != "-" else "") + tail
-        saved = f"{reason}\n— — — — —\n{plain}" if reason != "-" else plain
-    if not await q.reject_application_if(aid, user["id"], saved, allowed=allowed):
+        saved = head.format(title) + (f"\n\nSabab: {reason}" if reason != "-" else "") + tail
+        html = esc(saved)
+        why = reason if reason != "-" else None
+    if not await q.reject_application_if(aid, user["id"], saved, allowed=allowed,
+                                         reason=why):
         fresh = await q.get_application(aid) or a
         raise ActionError("handled", f"Bu ariza allaqachon ko'rib chiqilgan: "
                                      f"{application_status_label(fresh)}"[:200])

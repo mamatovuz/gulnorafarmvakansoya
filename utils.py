@@ -280,7 +280,9 @@ def application_text(a, full=False):
         if a.get("hr_comment"):
             is_rejected = (a.get("status") == "rejected")
             heading = "❌ <b>Rad etish javobi</b>" if is_rejected else "🗒 <b>HR izohi</b>"
-            parts.append(f"\n━━━━━━━━━━━━\n{heading}\n{a['hr_comment']}")
+            why = (f"📌 Sabab: {esc(a['reject_reason'])}\n"
+                   if is_rejected and a.get("reject_reason") else "")
+            parts.append(f"\n━━━━━━━━━━━━\n{heading}\n{why}{esc(a['hr_comment'])}")
     parts.append(f"\n🗓 Yuborilgan: {_v(a, 'created_at')}")
     return "\n".join(parts)
 
@@ -1440,11 +1442,14 @@ def _clip(text, limit=140):
     return text if len(text) <= limit else text[:limit].rstrip() + "…"
 
 
-def application_caption(a, header=None):
+def application_caption(a, header=None, for_candidate=False):
     """Rasm captioni uchun TARTIBLI ariza kartochkasi.
 
     Har bir ma'lumot alohida qatorda, bloklarga ajratilgan — kanaldagi post
-    o'qish uchun qulay bo'lsin. To'liq matn «👁 Batafsil» da."""
+    o'qish uchun qulay bo'lsin. To'liq matn «👁 Batafsil» da.
+
+    for_candidate — nomzod o'z arizasini ko'rmoqda: HR ichki izohi ko'rsatilmaydi,
+    rad etilgan bo'lsa — unga yuborilgan javob matnining O'ZI (sarlavhasiz)."""
     status = application_status_label(a)
     lines = [
         f"📄 <b>Ariza #{a['id']}</b> · {status}",
@@ -1474,8 +1479,14 @@ def application_caption(a, header=None):
         f"📅 Ishlash niyati: {_v(a, 'work_intent')}",
         f"✍️ Sababi: {_clip(a.get('reason'))}",
     ]
-    if a.get("hr_comment"):
-        lines.append(f"🗒 HR izohi: {_clip(a.get('hr_comment'))}")
+    rejected = a.get("status") == "rejected"
+    if for_candidate:
+        if rejected and a.get("hr_comment"):
+            lines += [SEP, "❌ <b>Javob:</b>", esc(a["hr_comment"].strip())]
+    elif rejected and a.get("reject_reason"):
+        lines.append(f"❌ Rad sababi: {esc(_clip(a['reject_reason']))}")
+    elif a.get("hr_comment"):
+        lines.append(f"🗒 HR izohi: {esc(_clip(a.get('hr_comment')))}")
     if a.get("resume_file_id"):
         lines.append("📎 Rezyume biriktirilgan")
     lines += [SEP, f"🗓 {_v(a, 'created_at')}"]
@@ -1485,10 +1496,11 @@ def application_caption(a, header=None):
     return _fit_caption(text)
 
 
-async def send_application_card(bot: Bot, chat_id, app, reply_markup=None, header=None):
+async def send_application_card(bot: Bot, chat_id, app, reply_markup=None, header=None,
+                                for_candidate=False):
     """Arizani BITTA xabarda yuboradi: rasm + captionda ma'lumot + tugmalar.
     Rasm bo'lmasa oddiy matn yuboradi. Yuborilgan Message (yoki None) qaytadi."""
-    caption = application_caption(app, header=header)
+    caption = application_caption(app, header=header, for_candidate=for_candidate)
     file_id = app.get("photo_file_id")
     if file_id:
         try:

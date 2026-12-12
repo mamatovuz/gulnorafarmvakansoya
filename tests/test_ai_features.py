@@ -78,7 +78,7 @@ def fake(env, monkeypatch):
     return f
 
 
-def _seed(env, enabled=True, max_q=3):
+def _seed(env, enabled=True, max_q=3, autostart=False):
     sql(env, "INSERT INTO branches (id,name) VALUES (931,'Chilonzor')")
     for uid, tg, name, role in ((8301, HR_TG, "HR Xodim", "hr"),
                                 (8302, CAND_TG, "Nomzod Vali", "candidate"),
@@ -88,7 +88,8 @@ def _seed(env, enabled=True, max_q=3):
             (uid, tg, name, role))
     for k, v in (("ai_enabled", "1" if enabled else "0"), ("ai_provider", "claude"),
                  ("ai_key_claude", SECRET_KEY), ("ai_model_claude", "claude-opus-5-5"),
-                 ("ai_max_questions", str(max_q))):
+                 ("ai_max_questions", str(max_q)),
+                 ("ai_interview_autostart", "1" if autostart else "0")):
         sql(env, "INSERT INTO settings (key,value) VALUES (?,?)", (k, v))
 
 

@@ -1254,29 +1254,23 @@ async def app_reject_pick(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     me = await actor(call.from_user.id)
-    await _do_reject(
-        bot, call.message, me, aid, text,
-        comment=f"Tayyor rad javobi: {label}",
-    )
+    await _do_reject(bot, call.message, me, aid, text, comment=label)
     await call.answer("Rad etildi")
 
 
 async def _do_reject(bot: Bot, target, me, aid, notice, comment=None):
     """Arizani rad etadi va nomzodga `notice` matnini yuboradi.
 
-    Nomzodga yuborilgan to'liq javob matni kartochkada ko'rinishi uchun
-    izoh sifatida saqlanadi (qaysi tayyor javob tanlangani + to'liq matn).
+    Nomzodga FAQAT javob matnining o'zi boradi va arizada (hr_comment) ham
+    aynan shu matn saqlanadi — nomzod kartasida sarlavha/chiziqsiz ko'rinadi.
+    `comment` — qaysi tayyor javob yoki HR sababi: alohida (reject_reason).
 
     target — HR ga javob qaytariladigan Message obyekti."""
-    # Kartochkada «nima sababdan rad etilgani» ko'rinsin — to'liq javobni saqlaymiz
-    if comment:
-        saved = f"{comment}\n— — — — —\n{notice}"
-    else:
-        saved = notice
     # ATOMIK: allaqachon rad etilgan arizaga (bot va Mini App bir vaqtda) nomzodga
     # ikkinchi rad javobi bormaydi
     if not await q.reject_application_if(
-            aid, me["id"], saved, allowed=(ST_NEW, ST_INTERVIEW, ST_WAITING, ST_ACCEPTED)):
+            aid, me["id"], notice, allowed=(ST_NEW, ST_INTERVIEW, ST_WAITING, ST_ACCEPTED),
+            reason=comment):
         a = await q.get_application(aid)
         await target.answer(
             "ℹ️ Bu ariza allaqachon ko'rib chiqilgan: "
@@ -1292,7 +1286,8 @@ async def _do_reject(bot: Bot, target, me, aid, notice, comment=None):
     await q.add_log(me["tg_id"], me["full_name"], "ariza_rad", f"Ariza #{aid}")
     delivered = False
     if a.get("applicant_tg"):
-        delivered = await safe_send(bot, a["applicant_tg"], notice)
+        # Matn oddiy (HTML emas) — HR yozgan «<», «&» xabarni buzmasin
+        delivered = await safe_send(bot, a["applicant_tg"], esc(notice))
     status = "📨 Nomzodga yuborildi." if delivered else "⚠️ Nomzodga yetkazilmadi."
     await target.answer(f"❌ Ariza #{aid} — <b>rad etildi</b>.\n{status}")
 
@@ -1311,10 +1306,8 @@ async def app_reject_template(call: CallbackQuery, bot: Bot):
     except Exception:
         pass
     me = await actor(call.from_user.id)
-    await _do_reject(
-        bot, call.message, me, aid, text,
-        comment=f"Standart rad javobi ({label})",
-    )
+    await _do_reject(bot, call.message, me, aid, text,
+                     comment=f"📄 Standart javob ({label})")
     await call.answer("Rad etildi")
 
 

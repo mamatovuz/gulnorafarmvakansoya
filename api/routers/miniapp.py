@@ -434,7 +434,7 @@ async def form_submit(form: str, me=Depends(current_user)):
             )
             # 🤖 HR bo'limi savollari (AI yoqilgan bo'lsa) — tasdiq xabaridan keyin
             from services import ai_interview
-            iid = await ai_interview.maybe_invite(bot, result["id"])
+            iid = await ai_interview.maybe_invite(bot, result["id"], background=True)
             if iid:
                 result["interview_id"] = iid
         elif form == forms.STAFF_UPDATE:

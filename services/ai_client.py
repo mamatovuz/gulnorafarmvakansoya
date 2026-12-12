@@ -1,8 +1,11 @@
-"""🤖 AI provayderlari — Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google) bitta interfeysda.
+"""🤖 AI provayderlari — Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google), Groq bitta interfeysda.
 
 Admin ilovadagi «🤖 AI sozlamalari»da provayderni tanlaydi, kalitni (token) kiritadi va
 modelni tanlaydi — kod shu sozlamalar bilan ishlaydi. Kalit bazada bo'lmasa muhit
-o'zgaruvchisidan olinadi (ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY).
+o'zgaruvchisidan olinadi (ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / GROQ_API_KEY).
+
+💰 Tejamkor rejim (standart yoqilgan): suhbat savollari arzon «tezkor» modelda, javob
+uzunligi va fikrlash darajasi cheklangan; oylik token limiti oshsa AI to'xtaydi.
 
 Hamma chaqiruvlar `generate()` orqali o'tadi: xabarlar provayder formatiga o'giriladi,
 JSON javob talab qilinsa tekshiriladi, tokenlar `ai_usage` ga yoziladi, xatolar
@@ -34,13 +37,22 @@ PROVIDERS = {
     "gemini": {"label": "Gemini", "vendor": "Google", "default_model": "",
                "env": "GEMINI_API_KEY", "key_hint": "AIza…",
                "console": "https://aistudio.google.com/apikey"},
+    # Groq — OpenAI bilan mos API, juda tez va arzon (Llama, Qwen, GPT-OSS…); ovoz: Whisper
+    "groq": {"label": "Groq", "vendor": "Groq", "default_model": "",
+             "env": "GROQ_API_KEY", "key_hint": "gsk_…",
+             "console": "https://console.groq.com/keys"},
 }
+# Ovozli javobni matnga aylantira oladiganlar (Claude audio qabul qilmaydi)
+VOICE_PROVIDERS = ("openai", "groq", "gemini")
+# 💰 Tejamkor rejimda suhbat savollari uchun standart tezkor model (admin o'zgartira oladi)
+FAST_DEFAULTS = {"claude": "claude-haiku-5-5"}
 
 SETTING_DEFAULTS = {
     "ai_enabled": "0",               # umumiy kalit
     "ai_provider": "claude",
     "ai_interview_enabled": "1",     # nomzod bilan saralash suhbati
     "ai_interview_auto": "1",        # ariza kelishi bilan avtomatik taklif
+    "ai_interview_autostart": "1",   # AI arizani tahlil qilib birinchi savolni o'zi yuboradi
     "ai_max_questions": "7",
     "ai_strong_threshold": "80",     # «🔥 kuchli nomzod» chegarasi
     "ai_pool_threshold": "65",       # nomzodlar zaxirasi chegarasi
@@ -48,11 +60,15 @@ SETTING_DEFAULTS = {
     "ai_voice": "1",                 # ovozli javoblar (ChatGPT yoki Gemini kaliti kerak)
     "ai_director_report": "1",       # direktorga oylik AI tahlil
     "ai_voice_model_openai": "whisper-1",
+    "ai_voice_model_groq": "whisper-large-v3-turbo",
+    "ai_economy": "1",               # 💰 tejamkor rejim
+    "ai_monthly_tokens": "0",        # oylik token limiti (0 — cheklanmagan)
 }
 INT_SETTINGS = {"ai_max_questions": (3, 12), "ai_strong_threshold": (50, 100),
-                "ai_pool_threshold": (30, 100), "ai_monthly_limit": (0, 100000)}
-BOOL_SETTINGS = ("ai_enabled", "ai_interview_enabled", "ai_interview_auto", "ai_voice",
-                 "ai_director_report")
+                "ai_pool_threshold": (30, 100), "ai_monthly_limit": (0, 100000),
+                "ai_monthly_tokens": (0, 2_000_000_000)}
+BOOL_SETTINGS = ("ai_enabled", "ai_interview_enabled", "ai_interview_auto",
+                 "ai_interview_autostart", "ai_voice", "ai_director_report", "ai_economy")
 
 # Claude narxlari ($ / 1M token: kirish, chiqish) — taxminiy xarajatni ko'rsatish uchun
 CLAUDE_PRICES = {
@@ -65,6 +81,7 @@ CLAUDE_FALLBACK_MODELS = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5
                           "claude-opus-5", "claude-sonnet-5-5"}
 
 OPENAI_BASE = "https://api.openai.com/v1"
+GROQ_BASE = "https://api.groq.com/openai/v1"
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 ERROR_TEXT = {
@@ -79,6 +96,7 @@ ERROR_TEXT = {
     "network": "AI serveriga ulanib bo'lmadi (internet).",
     "bad_response": "AI javobini o'qib bo'lmadi — qayta urinib ko'ring.",
     "unsupported": "Bu amal tanlangan provayderda ishlamaydi.",
+    "budget": "Shu oyning AI token limiti tugadi — admin «🤖 AI sozlamalari»da limitni oshirishi mumkin.",
     "api": "AI xizmatida xatolik.",
 }
 
@@ -138,6 +156,25 @@ async def key_source(provider):
 async def provider_model(provider):
     model = (await q.get_setting(f"ai_model_{provider}", "") or "").strip()
     return model or PROVIDERS[provider]["default_model"]
+
+
+async def fast_model(provider):
+    """💰 Tejamkor rejimda suhbat savollari uchun model (bo'sh — asosiy model)."""
+    model = (await q.get_setting(f"ai_fast_model_{provider}", "") or "").strip()
+    if model == "-":          # admin «asosiy model bilan» ni tanlagan
+        return ""
+    return model or FAST_DEFAULTS.get(provider, "")
+
+
+async def task_config(task):
+    """Vazifaga mos sozlama. Tejamkor rejimda nomzod bilan suhbat (eng ko'p chaqiriladigan
+    qism) arzon tezkor modelda ketadi; baholash va hisobot — asosiy modelda."""
+    cfg = await active_config()
+    if task in ("interview", "voice") and (await get_settings())["ai_economy"]:
+        fm = await fast_model(cfg["provider"])
+        if fm and fm != cfg["model"]:
+            return {**cfg, "model": fm, "main_model": cfg["model"]}
+    return cfg
 
 
 def mask_key(key):
@@ -236,6 +273,11 @@ async def generate(system, messages, *, schema=None, max_tokens=4000, effort="me
     `schema` berilsa — javob JSON (AIResult.data) bo'lishi shart."""
     cfg = cfg or await active_config()
     provider, model = cfg["provider"], cfg["model"]
+    if purpose != "test":
+        limit = (await get_settings())["ai_monthly_tokens"]
+        if limit and await aq.month_tokens() >= limit:
+            await aq.log_usage(purpose, provider, model, ok=False, error="budget: oylik limit", ref=ref)
+            raise AIError("budget")
     try:
         res = await _dispatch(cfg, system, messages, schema=schema, max_tokens=max_tokens,
                               effort=effort, timeout=timeout, cache=cache)
@@ -265,6 +307,9 @@ async def _dispatch(cfg, system, messages, *, schema, max_tokens, effort, timeou
         return await _openai(cfg, system, messages, schema, max_tokens, timeout)
     if provider == "gemini":
         return await _gemini(cfg, system, messages, schema, max_tokens, timeout)
+    if provider == "groq":
+        return await _openai(cfg, system, messages, schema, max_tokens, timeout,
+                             base=GROQ_BASE, provider="groq")
     raise AIError("not_configured")
 
 
@@ -402,8 +447,24 @@ async def _request(method, url, *, headers, timeout, provider, json_body=None, f
 
 
 # ---------------- ChatGPT (OpenAI) ----------------
-def _openai_content(content):
+def _groq_vision(model):
+    m = (model or "").lower()
+    return any(x in m for x in ("vision", "llama-4", "scout", "maverick"))
+
+
+def _openai_content(content, provider="openai", model=""):
     parts = _parts(content)
+    if provider == "groq":
+        # Groq fayl (PDF) qabul qilmaydi, rasmni faqat vision modellar o'qiydi — qolganlari
+        # o'rniga qisqa izoh (aks holda so'rov xato bilan qaytadi va token behuda ketadi)
+        keep = []
+        for p in parts:
+            if p["type"] == "text" or (p["type"] == "image" and _groq_vision(model)):
+                keep.append(p)
+            elif not any(k.get("_skip") for k in keep):
+                keep.append({"type": "text", "_skip": True,
+                             "text": "[Attached resume file omitted: this AI model cannot read files.]"})
+        parts = keep
     if all(p["type"] == "text" for p in parts):
         return "\n\n".join(p["text"] for p in parts)
     out = []
@@ -419,28 +480,31 @@ def _openai_content(content):
     return out
 
 
-async def _openai(cfg, system, messages, schema, max_tokens, timeout):
+async def _openai(cfg, system, messages, schema, max_tokens, timeout, base=OPENAI_BASE,
+                  provider="openai"):
     sys_text = system + (_json_hint(schema) if schema is not None else "")
     body = {"model": cfg["model"],
             "messages": [{"role": "system", "content": sys_text}] + [
-                {"role": m["role"], "content": _openai_content(m["content"])} for m in messages],
+                {"role": m["role"], "content": _openai_content(m["content"], provider, cfg["model"])}
+                for m in messages],
             "max_completion_tokens": max_tokens}
     if schema is not None:
         body["response_format"] = {"type": "json_object"}
-    data = await _request("POST", f"{OPENAI_BASE}/chat/completions", json_body=body,
+    data = await _request("POST", f"{base}/chat/completions", json_body=body,
                           headers={"Authorization": f"Bearer {cfg['key']}"}, timeout=timeout,
-                          provider="openai")
+                          provider=provider)
     choices = data.get("choices") or []
     if not choices:
         raise AIError("bad_response", json.dumps(data)[:200])
     msg = choices[0].get("message") or {}
-    text = msg.get("content") or ""
+    # Fikrlovchi modellar (Qwen va b.) javob boshiga <think>…</think> qo'yishi mumkin
+    text = re.sub(r"<think>.*?</think>", "", msg.get("content") or "", flags=re.S).strip()
     if choices[0].get("finish_reason") == "content_filter" or (not text and msg.get("refusal")):
         raise AIError("refused", msg.get("refusal"))
     usage = data.get("usage") or {}
     return AIResult(text=text, input_tokens=usage.get("prompt_tokens") or 0,
                     output_tokens=usage.get("completion_tokens") or 0,
-                    provider="openai", model=data.get("model") or cfg["model"])
+                    provider=provider, model=data.get("model") or cfg["model"])
 
 
 # ---------------- Gemini (Google) ----------------
@@ -491,6 +555,7 @@ async def _gemini(cfg, system, messages, schema, max_tokens, timeout):
 
 
 # ================= MODELLAR RO'YXATI / ULANISHNI TEKSHIRISH =================
+_GROQ_SKIP = ("whisper", "tts", "guard", "orpheus", "playai", "distil")
 _OPENAI_SKIP = ("embedding", "tts", "whisper", "dall-e", "transcribe", "audio", "realtime",
                 "image", "moderation", "search", "davinci", "babbage", "instruct", "codex")
 
@@ -527,6 +592,12 @@ async def list_models(provider, key):
                     and name.startswith("gemini") and "embedding" not in name:
                 out.append(name)
         return sorted(set(out), reverse=True)
+    if provider == "groq":
+        data = await _request("GET", f"{GROQ_BASE}/models", timeout=30, provider="groq",
+                              headers={"Authorization": f"Bearer {key}"})
+        ids = sorted({m.get("id", "") for m in data.get("data") or []
+                      if m.get("active", True) is not False})
+        return [i for i in ids if i and not any(x in i.lower() for x in _GROQ_SKIP)]
     raise AIError("not_configured")
 
 
@@ -556,16 +627,17 @@ async def voice_config():
     s = await get_settings()
     if not s["ai_enabled"] or not s["ai_voice"]:
         return None
-    order = [s["ai_provider"]] + [p for p in ("openai", "gemini") if p != s["ai_provider"]]
+    order = [s["ai_provider"]] + [p for p in VOICE_PROVIDERS if p != s["ai_provider"]]
     for p in order:
-        if p not in ("openai", "gemini"):
+        if p not in VOICE_PROVIDERS:
             continue
         key = await provider_key(p)
         if not key:
             continue
-        if p == "openai":
-            return {"provider": "openai", "key": key,
-                    "model": s["ai_voice_model_openai"] or "whisper-1"}
+        if p in ("openai", "groq"):
+            return {"provider": p, "key": key,
+                    "model": s[f"ai_voice_model_{p}"] or ("whisper-1" if p == "openai"
+                                                          else "whisper-large-v3-turbo")}
         model = await provider_model("gemini")
         if model:
             return {"provider": "gemini", "key": key, "model": model}
@@ -576,17 +648,19 @@ async def transcribe(audio, mime="audio/ogg", ref=None):
     cfg = await voice_config()
     if not cfg:
         raise AIError("unsupported")
-    if cfg["provider"] == "openai":
+    if cfg["provider"] in ("openai", "groq"):
+        prov = cfg["provider"]
+        base = OPENAI_BASE if prov == "openai" else GROQ_BASE
         try:
             data = await _request(
-                "POST", f"{OPENAI_BASE}/audio/transcriptions", timeout=90, provider="openai",
+                "POST", f"{base}/audio/transcriptions", timeout=90, provider=prov,
                 headers={"Authorization": f"Bearer {cfg['key']}"},
                 files={"file": ("voice.ogg", audio, mime)}, data={"model": cfg["model"]})
         except AIError as e:
-            await aq.log_usage("voice", "openai", cfg["model"], ok=False,
+            await aq.log_usage("voice", prov, cfg["model"], ok=False,
                                error=f"{e.code}: {e.detail}", ref=ref)
             raise
-        await aq.log_usage("voice", "openai", cfg["model"], ref=ref)
+        await aq.log_usage("voice", prov, cfg["model"], ref=ref)
         return (data.get("text") or "").strip()
     res = await generate(
         "Transcribe the audio verbatim in its original language (Uzbek or Russian). "
@@ -594,5 +668,5 @@ async def transcribe(audio, mime="audio/ogg", ref=None):
         [{"role": "user", "content": [
             {"type": "audio", "mime": mime, "data": base64.b64encode(audio).decode()},
             part_text("Transcribe this voice message.")]}],
-        max_tokens=2000, purpose="voice", ref=ref, cfg=cfg, timeout=90)
+        max_tokens=1500, purpose="voice", ref=ref, cfg=cfg, timeout=90)
     return (res.text or "").strip()

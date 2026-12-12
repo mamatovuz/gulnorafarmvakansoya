@@ -1,7 +1,10 @@
 """🤖 AI saralash suhbati — nomzod bilan yozma suhbat, baholash va HR ga xulosa.
 
 Oqim:
-  1. Ariza kelgach (bot yoki ilova) `maybe_invite()` nomzodga taklif yuboradi.
+  1. Ariza kelgach (bot yoki ilova) `maybe_invite()` suhbat ochadi. «AI o'zi boshlaydi»
+     yoqilgan bo'lsa (`auto_start`) AI arizani lavozim talablari bilan solishtirib
+     tahlil qiladi (dastlabki moslik, aniqlanadigan jihatlar, savollar rejasi) va
+     birinchi savolni o'zi yuboradi; aks holda «▶️ Boshlash» tugmali taklif boradi.
   2. Nomzod botda yoki ilovada javob beradi: `start()` → `answer()` … → yakun.
   3. `evaluate()` anketa + suhbat + rezyume bo'yicha 0–100 ball, 5 mezon (dalil iqtibosi
      bilan), kuchli/xavfli tomonlar, qarama-qarshiliklar, HR uchun savollar yozadi.
@@ -83,6 +86,10 @@ TEXTS = {
         "empty": "Iltimos, javobingizni matn yoki ovozli xabar bilan yozing.",
         "voice_off": "🎙 Ovozli xabar hozircha qabul qilinmaydi — javobni matn bilan yozing.",
         "voice_fail": "🎙 Ovozli xabarni tushunib bo'lmadi — matn bilan yozib ko'ring.",
+        "auto_intro": ("📝 <b>Arizangiz qabul qilindi!</b>\n\n"
+                       "HR bo'limi lavozim bo'yicha bir nechta qisqa savol beradi "
+                       "(taxminan 5 daqiqa). Javoblarni shu yerga matn yoki ovozli xabar "
+                       "bilan yozing — ular arizangizni tezroq ko'rib chiqishga yordam beradi."),
     },
     "ru": {
         "invite": ("📝 <b>Ваша анкета принята!</b>\n\n"
@@ -103,6 +110,10 @@ TEXTS = {
         "empty": "Пожалуйста, напишите ответ текстом или голосовым сообщением.",
         "voice_off": "🎙 Голосовые пока не принимаются — напишите ответ текстом.",
         "voice_fail": "🎙 Не удалось распознать голосовое — попробуйте текстом.",
+        "auto_intro": ("📝 <b>Ваша анкета принята!</b>\n\n"
+                       "Отдел кадров задаст несколько коротких вопросов по должности "
+                       "(примерно 5 минут). Отвечайте прямо здесь текстом или голосовым — "
+                       "это поможет быстрее рассмотреть анкету."),
     },
 }
 
@@ -199,10 +210,15 @@ def invite_kb(iid, lang="uz", started=False):
     return b.as_markup()
 
 
-def chat_kb(iid, lang="uz"):
+def chat_kb(iid, lang="uz", with_app=False):
     from aiogram.utils.keyboard import InlineKeyboardBuilder
+    from aiogram.types import WebAppInfo
+    from config import MINIAPP_URL
     b = InlineKeyboardBuilder()
     b.button(text=tx(lang, "end"), callback_data=f"aiiv:end:{iid}")
+    if with_app and MINIAPP_URL:
+        b.button(text=tx(lang, "app"), web_app=WebAppInfo(url=app_link("interview")))
+    b.adjust(1)
     return b.as_markup()
 
 
@@ -220,8 +236,13 @@ async def _limit_reached(s):
     return (await aq.interviews_in_period(period))["total"] >= s["ai_monthly_limit"]
 
 
-async def maybe_invite(bot, aid, invited_by=None, manual=False):
-    """Arizaga suhbat taklifi. Avtomatik (ariza kelganda) yoki HR qo'lda (manual).
+_BG_TASKS = set()   # fon vazifalari GC tomonidan yo'qotilmasin
+
+
+async def maybe_invite(bot, aid, invited_by=None, manual=False, background=False):
+    """Arizaga suhbat. Avtomatik (ariza kelganda) yoki HR qo'lda (manual).
+    «AI o'zi boshlaydi» yoqilgan bo'lsa — AI arizani tahlil qilib birinchi savolni
+    o'zi yuboradi (background=True — fonda, ariza yuborish kutib qolmasin).
     Yangi suhbat id si yoki None (o'chirilgan / ulanmagan / limit / allaqachon bor)."""
     s = await ai.get_settings()
     if not (s["ai_enabled"] and s["ai_interview_enabled"]):
@@ -240,9 +261,104 @@ async def maybe_invite(bot, aid, invited_by=None, manual=False):
     iid = await aq.create_interview(aid, app.get("user_id"), tg, lang, invited_by=invited_by)
     if not iid:
         return None
-    if bot is not None:
-        await safe_send(bot, tg, tx(lang, "invite"), reply_markup=invite_kb(iid, lang))
+    if bot is None:
+        return iid
+    if s.get("ai_interview_autostart"):
+        if background:
+            task = asyncio.create_task(_auto_start_safe(bot, iid, manual))
+            _BG_TASKS.add(task)
+            task.add_done_callback(_BG_TASKS.discard)
+        else:
+            await _auto_start_safe(bot, iid, manual)
+        return iid
+    await safe_send(bot, tg, tx(lang, "invite"), reply_markup=invite_kb(iid, lang))
     return iid
+
+
+async def _auto_start_safe(bot, iid, manual=False):
+    try:
+        await auto_start(bot, iid, only_if_free=manual)
+    except Exception:
+        logger.exception("AI suhbatni avtomatik boshlashda xato (suhbat %s)", iid)
+
+
+async def auto_start(bot, iid, only_if_free=False):
+    """🤖 AI o'zi boshlaydi: arizani tahlil qiladi va birinchi savolni nomzodning bot
+    chatiga yuboradi; nomzodning keyingi xabari to'g'ridan-to'g'ri suhbatga tushadi.
+    AI ishlamasa yoki nomzod botda boshqa amal bilan band bo'lsa (only_if_free) —
+    oddiy taklif («▶️ Boshlash») yuboriladi. True — savol yuborildi."""
+    iv = await aq.get_interview(iid)
+    if not iv or iv["status"] != "invited" or not iv.get("tg_id"):
+        return False
+    tg, lang = int(iv["tg_id"]), iv.get("lang") or "uz"
+
+    async def fallback():
+        await safe_send(bot, tg, tx(lang, "invite"), reply_markup=invite_kb(iid, lang))
+        return False
+
+    if only_if_free and not await bot_state_free(tg):
+        return await fallback()
+    try:
+        iv, reply = await start(iid, tg, "bot")
+    except InterviewError as e:
+        logger.warning("AI birinchi savolni yoza olmadi (suhbat %s): %s", iid, e.message)
+        return await fallback()
+    text = reply or (iv["messages"][-1]["text"] if iv.get("messages") else "")
+    if not text:
+        return await fallback()
+    await set_bot_state(tg, iid)
+    await safe_send(bot, tg, tx(lang, "auto_intro"))
+    return bool(await safe_send(bot, tg, esc(text), reply_markup=chat_kb(iid, lang, True)))
+
+
+# ---------------- Botdagi «javob kutish» holati (bot va API umumiy) ----------------
+def _fsm_key(tg):
+    import config
+    from aiogram.fsm.storage.base import StorageKey
+    bot_id = int(str(config.BOT_TOKEN).split(":")[0])
+    return StorageKey(bot_id=bot_id, chat_id=int(tg), user_id=int(tg))
+
+
+def _fsm_storage():
+    import config
+    from database.fsm_storage import SQLiteStorage, default_fsm_path
+    return SQLiteStorage(default_fsm_path(config.DB_PATH), ttl_days=0)
+
+
+async def bot_state_free(tg):
+    """Nomzod botda hech qanday anketa/amal o'rtasida emas (yoki AI suhbatida)."""
+    try:
+        storage = _fsm_storage()
+        try:
+            cur = await storage.get_state(_fsm_key(tg)) or ""
+        finally:
+            await storage.close()
+        return not cur or cur.startswith("AIInterview:")
+    except Exception:
+        logger.warning("Bot FSM holatini o'qib bo'lmadi (tg=%s)", tg, exc_info=True)
+        return False
+
+
+async def set_bot_state(tg, iid=None):
+    """iid — nomzodning bot chatidagi keyingi xabari shu suhbatga javob bo'ladi
+    (states.AIInterview.chat). None — AI suhbat holati bo'lsa, tozalanadi."""
+    try:
+        storage = _fsm_storage()
+        key = _fsm_key(tg)
+        try:
+            if iid is None:
+                if (await storage.get_state(key) or "").startswith("AIInterview:"):
+                    await storage.set_state(key, None)
+                    await storage.set_data(key, {})
+            else:
+                await storage.set_state(key, "AIInterview:chat")
+                await storage.set_data(key, {"ai_iid": int(iid)})
+        finally:
+            await storage.close()
+        return True
+    except Exception:
+        logger.warning("Bot FSM holatini o'zgartirib bo'lmadi (tg=%s)", tg, exc_info=True)
+        return False
 
 
 async def invite_for_hr(bot, aid, hr_user_id):
@@ -252,7 +368,7 @@ async def invite_for_hr(bot, aid, hr_user_id):
     last = await aq.latest_for_application(aid)
     if last and last["status"] in ("invited", "active", "finished", "evaluated"):
         raise InterviewError("handled", "Bu arizada AI suhbat allaqachon bor.")
-    iid = await maybe_invite(bot, aid, invited_by=hr_user_id, manual=True)
+    iid = await maybe_invite(bot, aid, invited_by=hr_user_id, manual=True, background=True)
     if not iid:
         raise InterviewError("invalid", "Taklif yuborib bo'lmadi (AI o'chirilgan yoki "
                                         "nomzod botda ro'yxatdan o'tmagan).")
@@ -270,6 +386,7 @@ Identity:
 Conversation rules:
 - Language: {_lang_name(lang)}. If the candidate writes in Uzbek or Russian, reply in the language they use.
 - Ask ONE question per message: 1–3 short sentences, warm and professional. No lists, no markdown, no emoji spam.
+- Tailor the interview to THIS candidate and THIS position: base your questions on the application, the vacancy and the position requirements below, and on your interview plan (<interview_plan>) when it is given. Spend most questions on what is missing, vague or doubtful in the application.
 - Plan about {max_q} questions in total. Cover: real work experience and duties; motivation for this job and this company; 1–2 practical situational questions specific to the position (for a pharmacist e.g. a customer asks for a prescription-only medicine without a prescription; for a cashier or warehouse worker — an inventory shortage; for a driver — a delivery delay); availability for the stated shift and schedule; reliability (punctuality, how long they plan to stay). Clarify anything vague or contradictory in the application.
 - Ask one follow-up when an answer is vague, generic or contradicts the application. Never repeat a question that was already answered.
 - Never ask about or comment on: age or date of birth, gender, marital status, children or pregnancy plans, religion, ethnicity or nationality, health or disability, political views, criminal record, appearance.
@@ -286,6 +403,54 @@ INTERVIEW_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["reply", "finished"],
     "properties": {"reply": {"type": "string"}, "finished": {"type": "boolean"}},
 }
+
+# Birinchi xabar: AI avval arizani tahlil qiladi (faqat HR ko'radi), keyin birinchi savol
+ANALYSIS_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["fit", "summary", "gaps", "plan"],
+    "properties": {"fit": {"type": "integer"}, "summary": {"type": "string"},
+                   "gaps": {"type": "array", "items": {"type": "string"}},
+                   "plan": {"type": "array", "items": {"type": "string"}}},
+}
+START_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["analysis", "reply", "finished"],
+    "properties": {"analysis": ANALYSIS_SCHEMA, "reply": {"type": "string"},
+                   "finished": {"type": "boolean"}},
+}
+FIRST_NOTE = (
+    "[HR system note: the interview starts now. First analyze the application against the "
+    "vacancy and the position requirements and fill `analysis` — internal notes for the HR "
+    "team, the candidate never sees them: fit — preliminary 0–100 match based on the "
+    "application only; summary — 1–2 sentences; gaps — what is missing, vague or doubtful "
+    "and must be clarified; plan — the topics of your planned questions, most important "
+    "first, specific to this position. Never mention protected characteristics. Write "
+    "`analysis` in Uzbek (Latin script). Then write the first message to the candidate: a "
+    "short greeting and the first question from your plan.]")
+
+
+def normalize_analysis(data):
+    """Dastlabki tahlilni tekshiradi; yaroqsiz bo'lsa None."""
+    if not isinstance(data, dict):
+        return None
+
+    def lst(name, n=6):
+        return [_clean(x, 300) for x in (data.get(name) or []) if str(x or "").strip()][:n]
+
+    out = {"fit": _clamp(data.get("fit"), 0, 100), "summary": _clean(data.get("summary"), 600),
+           "gaps": lst("gaps"), "plan": lst("plan", 8)}
+    return out if (out["summary"] or out["gaps"] or out["plan"]) else None
+
+
+def _plan_text(analysis):
+    if not isinstance(analysis, dict):
+        return ""
+    rows = [f"- To clarify: {_data(g)}" for g in analysis.get("gaps") or []]
+    rows += [f"- Planned topic: {_data(p)}" for p in analysis.get("plan") or []]
+    if not rows:
+        return ""
+    return ("\n<interview_plan>\n(your own internal notes written at the start of this "
+            "interview)\n" + "\n".join(rows) + "\n</interview_plan>")
 
 
 def _chat_messages(context, messages, note=None):
@@ -323,19 +488,40 @@ async def _owned(iid, tg):
 
 
 async def _ask_ai(iv, note=None):
+    """Keyingi xabar. Suhbat boshida (hali xabar yo'q) AI arizani ham tahlil qiladi.
+    (reply, finished, analysis | None)."""
     s = await ai.get_settings()
     app = await q.get_application(iv["application_id"])
     if not app:
         raise InterviewError("not_found", "Ariza topilmadi.")
-    res = await ai.generate(
-        _interviewer_system(iv.get("lang") or "uz", s["ai_max_questions"]),
-        _chat_messages(await _context(app), iv["messages"], note),
-        schema=INTERVIEW_SCHEMA, max_tokens=3000, effort="low", purpose="interview",
-        ref=iv["id"], cache=True, timeout=90)
-    reply = _clean(res.data.get("reply"), 1200)
+    first = not iv.get("messages")
+    context = await _context(app)
+    if not first:
+        context += _plan_text(iv.get("analysis"))
+    else:
+        note = FIRST_NOTE + (f" {note}" if note else "")
+    # 💰 Tejamkor rejim: savollar arzon tezkor modelda, javob uzunligi qisqa (bitta savol
+    # ~100–300 token; tahlil bilan birinchi xabar ~600)
+    eco = s["ai_economy"]
+    cfg = await ai.task_config("interview")
+    kwargs = dict(schema=START_SCHEMA if first else INTERVIEW_SCHEMA,
+                  max_tokens=(2000 if first else 1000) if eco else (4000 if first else 3000),
+                  effort="low", purpose="interview", ref=iv["id"], cache=True, timeout=90)
+    system = _interviewer_system(iv.get("lang") or "uz", s["ai_max_questions"])
+    msgs = _chat_messages(context, iv["messages"], note)
+    try:
+        res = await ai.generate(system, msgs, cfg=cfg, **kwargs)
+    except ai.AIError as e:
+        if not cfg.get("main_model") or e.code not in ("model", "bad_response"):
+            raise
+        # Tezkor model kalitga ochiq emas / javobi buzuq — asosiy model bilan qayta
+        res = await ai.generate(system, msgs, cfg={**cfg, "model": cfg["main_model"]}, **kwargs)
+    data = res.data if isinstance(res.data, dict) else {}
+    reply = _clean(data.get("reply"), 1200)
     if not reply:
         raise ai.AIError("bad_response", "bo'sh javob")
-    return reply, bool(res.data.get("finished"))
+    analysis = normalize_analysis(data.get("analysis")) if first else None
+    return reply, bool(data.get("finished")), analysis
 
 
 def candidate_view(iv, s=None):
@@ -367,10 +553,13 @@ async def start(iid, tg, channel="bot"):
             await aq.set_status_if(iid, "active", ("invited",), started_at="__now__")
             iv["status"] = "active"
         try:
-            reply, finished = await _ask_ai(iv)
+            reply, finished, analysis = await _ask_ai(iv)
         except ai.AIError as e:
             await aq.set_error(iid, e.text)
             raise InterviewError("ai", tx(iv.get("lang"), "delay")) from e
+        if analysis:
+            await aq.save_analysis(iid, analysis)
+            iv["analysis"] = analysis
         iv["messages"].append({"role": "ai", "text": reply, "at": _now()})
         await aq.save_messages(iid, iv["messages"], iv.get("turns") or 0, channel)
         return iv, reply
@@ -413,7 +602,7 @@ async def answer(iid, tg, text, channel="bot", voice=False):
                    "finished=true.]" if last else "]"))
         iv["messages"] = msgs
         try:
-            reply, finished = await _ask_ai(iv, note)
+            reply, finished, _analysis = await _ask_ai(iv, note)
         except ai.AIError as e:
             if last:
                 reply, finished = tx(lang, "closing"), True
@@ -602,14 +791,17 @@ async def evaluate(iid, bot=None):
     body = (head + "\n<transcript>\n" + (transcript or "(No interview was conducted — evaluate "
                                                        "the application form and resume only.)")
             + "\n</transcript>" + (f"\n[Note: {resume_note}]" if resume_note else ""))
+    # 💰 Tejamkor rejimda baholash qisqaroq fikrlaydi (hisobot sifati deyarli o'zgarmaydi)
+    eval_kw = dict(max_tokens=5000 if s["ai_economy"] else 8000,
+                   effort="low" if s["ai_economy"] else "medium",
+                   purpose="evaluate", ref=iid, timeout=180)
     content = [ai.part_text(body)] + resume + [
         ai.part_text("Evaluate the candidate now." + (" The attached file is the candidate's "
                                                        "resume." if resume else ""))]
     try:
         try:
             res = await ai.generate(EVAL_SYSTEM, [{"role": "user", "content": content}],
-                                    schema=EVAL_SCHEMA, max_tokens=8000, effort="medium",
-                                    purpose="evaluate", ref=iid, timeout=180)
+                                    schema=EVAL_SCHEMA, **eval_kw)
         except ai.AIError as e:
             if not resume or e.code not in ("api", "bad_response"):
                 raise
@@ -617,8 +809,7 @@ async def evaluate(iid, bot=None):
             content = [ai.part_text(body + "\n[Note: the resume file could not be processed.]"),
                        ai.part_text("Evaluate the candidate now.")]
             res = await ai.generate(EVAL_SYSTEM, [{"role": "user", "content": content}],
-                                    schema=EVAL_SCHEMA, max_tokens=8000, effort="medium",
-                                    purpose="evaluate", ref=iid, timeout=180)
+                                    schema=EVAL_SCHEMA, **eval_kw)
     except ai.AIError as e:
         await aq.set_error(iid, e.text)
         return None
@@ -701,21 +892,181 @@ async def hr_view(aid):
         return {**base, "status": None, "can_invite": ready and s["ai_interview_enabled"],
                 "can_evaluate": ready}
     report = iv.get("report") if isinstance(iv.get("report"), dict) else None
+    msgs = iv.get("messages") or []
+    is_open = iv["status"] in ("invited", "active")
+    awaiting_ai = is_open and bool(msgs) and msgs[-1]["role"] == "candidate"
+    analysis = iv.get("analysis") if isinstance(iv.get("analysis"), dict) else None
     return {
         **base, "id": iv["id"], "status": iv["status"],
         "status_label": STATUS_LABELS.get(iv["status"], iv["status"]),
         "score": iv.get("score"), "verdict": iv.get("verdict"),
         "verdict_label": VERDICT_LABELS.get(iv.get("verdict")),
-        "report": report, "turns": iv.get("turns") or 0,
+        "report": report, "turns": iv.get("turns") or 0, "max": s["ai_max_questions"],
+        "analysis": analysis,
         "messages": [{"role": m["role"], "text": m["text"], "voice": bool(m.get("voice")),
-                      "at": m.get("at")} for m in iv.get("messages") or []],
+                      "at": m.get("at")} for m in msgs],
         "error": iv.get("error"), "feedback": iv.get("hr_feedback"),
         "provider": iv.get("provider"), "model": iv.get("model"),
-        "created_at": iv.get("created_at"), "evaluated_at": iv.get("evaluated_at"),
+        "created_at": iv.get("created_at"), "started_at": iv.get("started_at"),
+        "finished_at": iv.get("finished_at"), "evaluated_at": iv.get("evaluated_at"),
+        "last_at": iv.get("last_at"), "channel": iv.get("channel"),
+        "unread": max(0, aq.events_count(iv) - int(iv.get("hr_seen") or 0)),
+        # Nomzod javob berdi, AI keyingi savolni yozolmay qoldi — HR qayta turtadi
+        "awaiting_ai": awaiting_ai,
+        "can_resume": ready and awaiting_ai and bool(iv.get("tg_id")),
+        "can_close": is_open,
         "can_invite": ready and s["ai_interview_enabled"] and iv["status"] == "expired"
         and not (iv.get("turns") or 0),
         "can_evaluate": ready and iv["status"] in ("finished", "evaluated", "expired"),
     }
+
+
+# ================= 💬 HR: NOMZODLAR CHATLARI (Telegram uslubida) =================
+CHAT_FILTERS = ("all", "unread", "active", "evaluated", "strong", "none")
+
+
+def _one_line(text, limit=140):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def chat_item(r, threshold=STRONG_MIN):
+    """Ro'yxatdagi bitta «chat»: ism, oxirgi xabar, vaqt, ball, o'qilmaganlar."""
+    from database.db import application_status_label
+    has_iv = bool(r.get("iid"))
+    msgs = r.get("messages") or []
+    analysis = r.get("analysis") if isinstance(r.get("analysis"), dict) else None
+    if msgs:
+        m = msgs[-1]
+        last = {"role": m.get("role"), "text": _one_line(m.get("text")),
+                "voice": bool(m.get("voice")), "at": m.get("at")}
+    elif has_iv:
+        last = {"role": "system", "text": STATUS_LABELS.get(r.get("status"), ""),
+                "at": r.get("iv_at")}
+    else:
+        last = {"role": "system", "text": "", "at": r.get("app_at")}
+    score = r.get("score") if r.get("status") == "evaluated" else None
+    open_ = r.get("status") in ("invited", "active")
+    return {
+        "aid": r["aid"], "iid": r.get("iid"), "full_name": r.get("full_name"),
+        "position": r.get("position"), "branch": r.get("branch_name"),
+        "app_status": r.get("app_status"),
+        "app_status_label": application_status_label({"status": r.get("app_status"),
+                                                      "accept_kind": r.get("accept_kind")}),
+        "ai_status": r.get("status"),
+        "ai_status_label": STATUS_LABELS.get(r.get("status")) if has_iv else None,
+        "score": score, "verdict": r.get("verdict") if score is not None else None,
+        "fit": (analysis or {}).get("fit"), "turns": r.get("turns") or 0,
+        "awaiting_ai": open_ and bool(msgs) and msgs[-1].get("role") == "candidate",
+        "error": bool(r.get("error")), "favorite": bool(r.get("favorite")),
+        "has_tg": bool(r.get("applicant_tg")),
+        "unread": max(0, aq.events_count(r) - int(r.get("hr_seen") or 0)) if has_iv else 0,
+        "last": last, "at": max(str(r.get("iv_last") or ""), str(r.get("app_at") or "")) or None,
+        "strong": score is not None and score >= threshold,
+    }
+
+
+def _chat_tags(it):
+    tags = {"all"}
+    if it["unread"]:
+        tags.add("unread")
+    if it["ai_status"] in ("invited", "active"):
+        tags.add("active")
+    if it["ai_status"] == "evaluated":
+        tags.add("evaluated")
+    if it["strong"]:
+        tags.add("strong")
+    if not it["iid"]:
+        tags.add("none")
+    return tags
+
+
+async def chat_list(filter_key="all", search=None, limit=200):
+    """💬 HR: barcha nomzodlar chatlari (oxirgi faollik bo'yicha) + filtr sonlari."""
+    s = await ai.get_settings()
+    filter_key = filter_key if filter_key in CHAT_FILTERS else "all"
+    needle = q._py_lower(search.strip())[:100] if search and search.strip() else None
+    items = []
+    for r in await aq.chat_rows():
+        if needle:
+            hay = q._py_lower(" ".join(str(r.get(k) or "") for k in
+                                       ("full_name", "position", "branch_name", "phone"))
+                              + f" #{r['aid']}")
+            if needle not in hay:
+                continue
+        items.append(chat_item(r, s["ai_strong_threshold"]))
+    counts = {k: 0 for k in CHAT_FILTERS}
+    for it in items:
+        for t in _chat_tags(it):
+            counts[t] += 1
+    shown = [it for it in items if filter_key in _chat_tags(it)]
+    ready = bool(s["ai_enabled"] and await ai.is_ready())
+    return {"items": shown[:limit], "counts": counts, "filter": filter_key,
+            "ai": {"enabled": bool(s["ai_enabled"]), "ready": ready,
+                   "threshold": s["ai_strong_threshold"]}}
+
+
+async def hr_chat(aid):
+    """Bitta chat: ariza (nomzod yozgani) + AI yozishmasi + tahlil + ball. Ochilgach
+    shu paytgacha bo'lgan xabarlar «o'qilgan» deb belgilanadi."""
+    from services import hr_panel
+    app = await hr_panel.application_detail(aid)
+    app["reject_templates"] = hr_panel.reject_templates()
+    view = await hr_view(aid)
+    if view.get("id"):
+        iv = await aq.get_interview(view["id"])
+        await aq.mark_seen(view["id"], aq.events_count(iv))
+    return {"app": app, "ai": view}
+
+
+async def _push_to_candidate(bot, iv, text, keep_open=True):
+    """HR tomonidan davom ettirilgan savolni nomzodning bot chatiga yuboradi."""
+    tg = iv.get("tg_id")
+    if not tg or bot is None:
+        return False
+    lang = iv.get("lang") or "uz"
+    if keep_open:
+        await set_bot_state(tg, iv["id"])
+    return bool(await safe_send(bot, tg, esc(text),
+                                reply_markup=chat_kb(iv["id"], lang) if keep_open else None))
+
+
+async def hr_resume(bot, aid):
+    """🔄 Nomzod javob bergan, lekin AI keyingi savolni yozolmay qolgan (tarmoq / limit) —
+    HR bir bosishda qayta urinadi; yangi savol nomzodning bot chatiga boradi."""
+    iv = await aq.latest_for_application(aid)
+    if not iv or iv["status"] not in ("invited", "active"):
+        raise InterviewError("closed", "Ochiq AI suhbat yo'q.")
+    msgs = iv.get("messages") or []
+    if msgs and msgs[-1]["role"] == "ai":
+        raise InterviewError("handled", "AI savoli allaqachon yuborilgan — nomzod javobi kutilmoqda.")
+    if not msgs:
+        if not await auto_start(bot, iv["id"]):
+            fresh = await aq.get_interview(iv["id"])
+            if not (fresh.get("messages") or []):
+                raise InterviewError("ai", (fresh or {}).get("error") or ai.ERROR_TEXT["api"])
+        return await hr_view(aid)
+    if (iv.get("turns") or 0) >= (await ai.get_settings())["ai_max_questions"]:
+        return await hr_close(bot, aid)   # oxirgi javob ham berilgan — yakunlab baholaymiz
+    new_iv, reply = await start(iv["id"], None, "bot")
+    if reply:
+        await _push_to_candidate(bot, new_iv, reply)
+    return await hr_view(aid)
+
+
+async def hr_close(bot, aid):
+    """⏹ HR suhbatni yakunlaydi (nomzod jim qolgan): bor javoblar bilan baholanadi."""
+    iv = await aq.latest_for_application(aid)
+    if not iv or iv["status"] not in ("invited", "active"):
+        raise InterviewError("closed", "Ochiq AI suhbat yo'q.")
+    iv = await finish_early(iv["id"], None, "hr")
+    if iv.get("tg_id"):
+        await set_bot_state(iv["tg_id"], None)
+        if bot is not None and (iv.get("turns") or 0) > 0:
+            await safe_send(bot, iv["tg_id"], esc(iv["messages"][-1]["text"]))
+    if iv["status"] == "finished":
+        await evaluate(iv["id"], bot)
+    return await hr_view(aid)
 
 
 # ================= REJALASHTIRUVCHI (bot jarayoni) =================

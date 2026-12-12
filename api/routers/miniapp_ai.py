@@ -11,7 +11,7 @@ import logging
 import re
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import BaseModel, Field
 
 from api.core import ApiError, ok
@@ -117,21 +117,7 @@ async def interview_finish(tasks: BackgroundTasks, me=Depends(current_user)):
 
 async def _clear_ai_state(tg):
     """Ilovada tugatilgan suhbat — botdagi «javob kutish» holati ham yopilsin."""
-    try:
-        import config
-        from aiogram.fsm.storage.base import StorageKey
-        from database.fsm_storage import SQLiteStorage, default_fsm_path
-        bot_id = int(str(config.BOT_TOKEN).split(":")[0])
-        storage = SQLiteStorage(default_fsm_path(config.DB_PATH), ttl_days=0)
-        key = StorageKey(bot_id=bot_id, chat_id=tg, user_id=tg)
-        try:
-            if (await storage.get_state(key) or "").startswith("AIInterview:"):
-                await storage.set_state(key, None)
-                await storage.set_data(key, {})
-        finally:
-            await storage.close()
-    except Exception:
-        logger.warning("Bot FSM holatini tozalab bo'lmadi (tg=%s)", tg, exc_info=True)
+    await svc.set_bot_state(tg, None)
 
 
 # =====================================================================
@@ -149,6 +135,41 @@ class PoolInviteBody(BaseModel):
 @router.get("/hr/applications/{aid}/ai", summary="HR: arizaning AI xulosasi")
 async def hr_ai(aid: int, me=section("hr")):
     return ok(await svc.hr_view(aid))
+
+
+@router.get("/hr/ai-chats", summary="HR: 💬 nomzodlar chatlari (Telegram uslubida ro'yxat)")
+async def hr_ai_chats(filter: str = "all", q: Optional[str] = Query(None, max_length=100),
+                      me=section("hr")):
+    return ok(await svc.chat_list(filter, q))
+
+
+@router.get("/hr/ai-chats/{aid}", summary="HR: bitta nomzod chati — ariza, AI yozishmasi, "
+                                          "tahlil va ball (o'qildi deb belgilanadi)")
+async def hr_ai_chat(aid: int, me=section("hr")):
+    from services.manager import ActionError
+    try:
+        return ok(await svc.hr_chat(aid))
+    except ActionError as e:
+        raise ApiError(404 if e.code == "not_found" else 409, e.code, e.message)
+
+
+@router.post("/hr/applications/{aid}/ai/resume", summary="HR: AI keyingi savolni yozolmay "
+                                                         "qolgan bo'lsa — qayta urinish")
+async def hr_ai_resume(aid: int, me=section("hr")):
+    _rate_limit(me["tg"], "ai")
+    try:
+        return ok(await svc.hr_resume(_bot(), aid))
+    except svc.InterviewError as e:
+        raise _err(e)
+
+
+@router.post("/hr/applications/{aid}/ai/close", summary="HR: suhbatni yakunlab baholash")
+async def hr_ai_close(aid: int, me=section("hr")):
+    _rate_limit(me["tg"], "ai")
+    try:
+        return ok(await svc.hr_close(_bot(), aid))
+    except svc.InterviewError as e:
+        raise _err(e)
 
 
 @router.post("/hr/applications/{aid}/ai/invite", summary="HR: 🤖 nomzodni AI suhbatga taklif")
@@ -214,12 +235,15 @@ class SettingsBody(BaseModel):
     ai_provider: Optional[str] = Field(None, max_length=10)
     ai_interview_enabled: Optional[bool] = None
     ai_interview_auto: Optional[bool] = None
+    ai_interview_autostart: Optional[bool] = None
     ai_voice: Optional[bool] = None
     ai_director_report: Optional[bool] = None
     ai_max_questions: Optional[int] = None
     ai_strong_threshold: Optional[int] = None
     ai_pool_threshold: Optional[int] = None
     ai_monthly_limit: Optional[int] = None
+    ai_economy: Optional[bool] = None
+    ai_monthly_tokens: Optional[int] = None
 
 
 class KeyBody(BaseModel):
@@ -230,6 +254,11 @@ class KeyBody(BaseModel):
 class ModelBody(BaseModel):
     provider: str = Field(..., max_length=10)
     model: str = Field(..., max_length=120)
+
+
+class FastModelBody(BaseModel):
+    provider: str = Field(..., max_length=10)
+    model: str = Field("", max_length=120)
 
 
 class ProviderBody(BaseModel):
@@ -261,6 +290,9 @@ def _pick_default_model(provider, models):
     if provider == "openai":
         gpt = sorted([m for m in pool if re.match(r"^gpt-\d", m)], reverse=True)
         return (gpt or pool)[0]
+    if provider == "groq":
+        best = [m for m in pool if "versatile" in m or "120b" in m or "70b" in m]
+        return sorted(best or pool, reverse=True)[0]
     pro = sorted([m for m in pool if "pro" in m], reverse=True)
     flash = sorted([m for m in pool if "flash" in m], reverse=True)
     return (pro or flash or pool)[0]
@@ -270,6 +302,8 @@ async def _admin_state():
     s = await ai.get_settings()
     period = now_tk().strftime("%Y-%m")
     usage, last_error = await aq.usage_period(period)
+    purposes = await aq.usage_by_purpose(period)
+    tokens = sum(u["input_tokens"] + u["output_tokens"] for u in usage)
     providers = []
     for pid, p in ai.PROVIDERS.items():
         key = await ai.provider_key(pid)
@@ -278,7 +312,7 @@ async def _admin_state():
             "key_masked": ai.mask_key(key), "key_source": await ai.key_source(pid),
             "model": await ai.provider_model(pid), "console": p["console"],
             "key_hint": p["key_hint"], "active": s["ai_provider"] == pid,
-            "voice": pid in ("openai", "gemini"),
+            "voice": pid in ai.VOICE_PROVIDERS, "fast_model": await ai.fast_model(pid),
         })
     for u in usage:
         u["cost_usd"] = ai.estimate_cost(u["provider"], u["model"], u["input_tokens"],
@@ -290,7 +324,8 @@ async def _admin_state():
         "usage": {"period": period, "rows": usage,
                   "calls": sum(u["calls"] for u in usage),
                   "cost_usd": round(sum(u["cost_usd"] or 0 for u in usage), 2),
-                  "last_error": last_error},
+                  "tokens": tokens, "token_limit": s["ai_monthly_tokens"],
+                  "purposes": purposes, "last_error": last_error},
         "interviews": await aq.interviews_in_period(period),
         "feedback": await aq.feedback_stats(),
         "rubrics": await aq.list_rubrics(),
@@ -371,6 +406,18 @@ async def admin_ai_model(body: ModelBody, me=section("admin")):
     if not re.match(r"^[\w.\-:/]+$", model):
         raise ApiError(422, "invalid", "Model nomi noto'g'ri.")
     await q.set_setting(f"ai_model_{prov}", model)
+    return ok(await _admin_state())
+
+
+@router.put("/admin/ai/fast-model", summary="Admin: 💰 tejamkor rejimda suhbat savollari "
+                                          "uchun tezkor model (bo'sh — asosiy model)")
+async def admin_ai_fast_model(body: FastModelBody, me=section("admin")):
+    prov = _provider(body.provider)
+    model = body.model.strip()
+    if model and not re.match(r"^[\w.\-:/]+$", model):
+        raise ApiError(422, "invalid", "Model nomi noto'g'ri.")
+    # Bo'sh qiymat ham saqlanadi: «asosiy model bilan» degani (standart tezkor model o'rniga)
+    await q.set_setting(f"ai_fast_model_{prov}", model or "-")
     return ok(await _admin_state())
 
 

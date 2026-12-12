@@ -637,6 +637,13 @@ async def director_home(me=section("director")):
     return ok(data)
 
 
+@router.get("/director/analytics", summary="Direktor: 📊 analitika — ko'rsatkichlar, tendensiya, "
+                                           "voronka, filiallar holati, xulosalar (AI'siz)")
+async def director_analytics(months: int = Query(6, ge=3, le=12), me=section("director")):
+    from services import analytics
+    return ok(await analytics.dashboard(me["user"], months))
+
+
 @router.get("/director/branches", summary="Direktor: filiallar kesimi va reyting")
 async def director_branches(me=section("director")):
     return ok(await director.branches())

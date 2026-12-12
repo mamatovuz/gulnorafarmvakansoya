@@ -934,7 +934,20 @@ APP_COLUMNS = {
     "accept_kind": "TEXT",
     "gender": "TEXT",                 # male / female — vakansiyaga moslik uchun
     "handled_at": "TEXT",             # qachon qabul qilingan (kim — handled_by)
+    # Rad etish: qaysi tayyor javob / HR o'z sababi. Nomzodga borgan matnning
+    # O'ZI esa hr_comment da (old/izohsiz) — nomzod kartasida faqat shu ko'rinadi
+    "reject_reason": "TEXT",
 }
+
+# 🤖 AI suhbat: dastlabki tahlil, HR ko'rgan xabarlar soni (o'qilmagan), oxirgi faollik
+AI_INTERVIEW_COLUMNS = {
+    "analysis": "TEXT",                         # arizaning dastlabki tahlili (JSON)
+    "hr_seen": "INTEGER NOT NULL DEFAULT 0",    # HR chatni ochganda nechta voqea bor edi
+    "last_at": "TEXT",                          # oxirgi xabar / baho vaqti (ro'yxat tartibi)
+}
+
+# Eski yozuvlar: «Tayyor rad javobi: X\n— — — — —\nmatn» → sabab alohida, matn o'zi
+REJECT_SEPARATOR = "\n— — — — —\n"
 
 VACANCY_COLUMNS = {
     "staff_count": "TEXT",
@@ -1184,6 +1197,22 @@ async def _backfill_real_names(db):
         pass  # jadvallar hali yo'q bo'lsa — keyingi ishga tushishda bajariladi
 
 
+async def _split_old_reject_comments(db):
+    """Bir martalik: eski rad yozuvlarida hr_comment = «sarlavha + — — — + matn» edi.
+    Nomzodga faqat matnning o'zi ko'rinsin: sarlavha reject_reason ga ko'chadi."""
+    cur = await db.execute(
+        "SELECT id, hr_comment FROM applications WHERE status='rejected' AND hr_comment LIKE ?",
+        (f"%{REJECT_SEPARATOR}%",))
+    for aid, comment in await cur.fetchall():
+        head, _, text = comment.partition(REJECT_SEPARATOR)
+        head = head.strip()
+        for prefix in ("Tayyor rad javobi:", "Standart rad javobi"):
+            if head.startswith(prefix):
+                head = head[len(prefix):].strip(" :()") or head
+        await db.execute("UPDATE applications SET hr_comment=?, reject_reason=? WHERE id=?",
+                         (text.strip(), head[:300] or None, aid))
+
+
 async def _migrate(db):
     cur = await db.execute("PRAGMA table_info(applications)")
     columns = await cur.fetchall()
@@ -1196,6 +1225,19 @@ async def _migrate(db):
             await db.execute(f"ALTER TABLE applications ADD COLUMN {col} {coltype}")
 
     await _backfill_accept_kind(db)
+    if "reject_reason" not in existing:
+        await _split_old_reject_comments(db)
+
+    cur = await db.execute("PRAGMA table_info(ai_interviews)")
+    existing = {row[1] for row in await cur.fetchall()}
+    if existing:
+        for col, coltype in AI_INTERVIEW_COLUMNS.items():
+            if col not in existing:
+                await db.execute(f"ALTER TABLE ai_interviews ADD COLUMN {col} {coltype}")
+                if col == "last_at":
+                    await db.execute(
+                        "UPDATE ai_interviews SET last_at=COALESCE(evaluated_at, finished_at, "
+                        "started_at, created_at)")
 
     cur = await db.execute("PRAGMA table_info(interviews)")
     existing = {row[1] for row in await cur.fetchall()}

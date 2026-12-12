@@ -952,10 +952,11 @@ async def app_confirm_cb(call: CallbackQuery, state: FSMContext, bot: Bot):
 
     # HR/Admin ga kartochka + nomzodlar kanaliga post (Mini App bilan umumiy)
     await submit_svc.notify_new_application(bot, aid)
-    # 🤖 AI saralash suhbatiga taklif (yoqilgan bo'lsa)
+    # 🤖 AI saralash suhbati (yoqilgan bo'lsa): AI arizani tahlil qilib birinchi
+    # savolni o'zi yuboradi — fonda, nomzod kutib qolmasin
     try:
         from services import ai_interview
-        await ai_interview.maybe_invite(bot, aid)
+        await ai_interview.maybe_invite(bot, aid, background=True)
     except Exception:
         logger.exception("AI suhbat taklifida xato (ariza %s)", aid)
 
@@ -993,7 +994,8 @@ async def my_application_view(call: CallbackQuery, bot: Bot):
     if not app or app.get("user_id") != user["id"]:
         await call.answer("Ariza topilmadi.", show_alert=True)
         return
-    await send_application_card(bot, call.message.chat.id, app)
+    # Nomzod: HR ichki izohisiz; rad etilgan bo'lsa — javob matnining o'zi
+    await send_application_card(bot, call.message.chat.id, app, for_candidate=True)
     await send_application_resume(bot, call.message.chat.id, app)
     await call.answer()
 
