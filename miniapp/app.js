@@ -12,6 +12,9 @@
   const inTelegram = !!(tg && tg.initData);
   const API = "/api/v1/app";
   const root = document.getElementById("app");
+  // SVG ikonlar (icons.js); u yuklanmagan bo'lsa ham ilova ishlayveradi
+  const GFI = window.GFIcons || { icon: () => document.createTextNode(""), strip: (x) => String(x || ""),
+                                   tintOf: () => null, slot: () => document.createTextNode("") };
   const toastEl = document.getElementById("toast");
 
   let ME = null;
@@ -58,6 +61,21 @@
       todo_tech_new: "Yangi texnik topshiriqlar", todo_tech_active: "Jarayondagi texnik ishlar",
       todo_update: "Ma'lumotlaringizni yangilang", todo_draft_apply: "Arizani oxiriga yetkazing",
       todo_draft_staff_reg: "Ro'yxatdan o'tishni tugating",
+      todo_interview: "HR bo'limi savollariga javob bering", todo_ai_strong: "🔥 Kuchli nomzodlar (AI)",
+      todo_my_interview: "Suhbat taklifiga javob bering", todo_my_salary: "Oylik taklifiga javob bering",
+      myApps: "Mening arizalarim", myAppsHint: "Holat, suhbat va oylik kelishuvi",
+      myEmpty: "Sizda hali arizalar yo'q", myEmptyHint: "«Vakansiyalar» bo'limidan o'zingizga mosini tanlang.",
+      myIv: "📅 Suhbatga taklif", myIvYes: "✅ Kelaman", myIvOther: "🔄 Boshqa vaqt",
+      myIvOtherPh: "Qulay sana va vaqt, masalan: 15-dekabr, 14:00 dan keyin",
+      myIvConfirmed: "Kelishingizni tasdiqladingiz — kutamiz!", myIvAsked: "Boshqa vaqt so'radingiz — HR siz bilan bog'lanadi.",
+      mySal: "💰 Oylik", mySalOffer: "HR taklif qilmoqda: {0}", mySalYes: "✅ Roziman", mySalOther: "✏️ Boshqa summa",
+      mySalOtherPh: "Masalan: 5 000 000 so'm", mySalAgreed: "Kelishildi: {0}", mySalWait: "Taklifingiz HR da ko'rilmoqda: {0}",
+      mySalConfirm: "{0} oylikka rozimisiz?", mySent: "Yuborildi ✅",
+      myAi: "HR bo'limi bir necha qisqa savol yubordi", myAiGo: "Javob berish",
+      langSwitch: "Русский", langChanged: "Til o'zgartirildi",
+      ivTile: "HR bo'limi savollari", ivTileOpen: "Bir necha qisqa savol — javob bering", ivTileDone: "Javoblaringiz HR ga yuborildi",
+      ivAfterApply: "HR bo'limi sizga bir nechta qisqa savol yubordi — hozir javob bersangiz, arizangiz tezroq ko'rib chiqiladi.",
+      ivGo: "💬 Savollarga javob berish",
       // Rahbar menyusi
       mPlans: "Dam olish rejasi", mPlansHint: "Kim keladi, kim dam oladi",
       mRequests: "So'rovlar", mRequestsHint: "Dam kuni almashtirish, ishga chiqish",
@@ -165,6 +183,21 @@
       todo_tech_new: "Новые технические задачи", todo_tech_active: "Технические работы в процессе",
       todo_update: "Обновите свои данные", todo_draft_apply: "Завершите анкету",
       todo_draft_staff_reg: "Завершите регистрацию",
+      todo_interview: "Ответьте на вопросы отдела кадров", todo_ai_strong: "🔥 Сильные кандидаты (AI)",
+      todo_my_interview: "Ответьте на приглашение на собеседование", todo_my_salary: "Ответьте на предложение по зарплате",
+      myApps: "Мои заявки", myAppsHint: "Статус, собеседование и зарплата",
+      myEmpty: "У вас пока нет заявок", myEmptyHint: "Выберите подходящую в разделе «Вакансии».",
+      myIv: "📅 Приглашение на собеседование", myIvYes: "✅ Приду", myIvOther: "🔄 Другое время",
+      myIvOtherPh: "Удобные дата и время, например: 15 декабря после 14:00",
+      myIvConfirmed: "Вы подтвердили участие — ждём вас!", myIvAsked: "Вы попросили другое время — отдел кадров свяжется с вами.",
+      mySal: "💰 Зарплата", mySalOffer: "Предложение отдела кадров: {0}", mySalYes: "✅ Согласен(на)", mySalOther: "✏️ Другая сумма",
+      mySalOtherPh: "Например: 5 000 000 сум", mySalAgreed: "Согласовано: {0}", mySalWait: "Ваше предложение рассматривается: {0}",
+      mySalConfirm: "Согласны на зарплату {0}?", mySent: "Отправлено ✅",
+      myAi: "Отдел кадров прислал несколько коротких вопросов", myAiGo: "Ответить",
+      langSwitch: "O'zbekcha", langChanged: "Язык изменён",
+      ivTile: "Вопросы отдела кадров", ivTileOpen: "Несколько коротких вопросов — ответьте", ivTileDone: "Ответы переданы в отдел кадров",
+      ivAfterApply: "Отдел кадров прислал вам несколько коротких вопросов — ответьте сейчас, и анкету рассмотрят быстрее.",
+      ivGo: "💬 Ответить на вопросы",
       mPlans: "План выходных", mPlansHint: "Кто выходит, кто отдыхает",
       mRequests: "Запросы", mRequestsHint: "Смена выходного, выход на работу",
       mTech: "Техническая неисправность", mTechHint: "Сообщите, что сломалось",
@@ -276,8 +309,9 @@
   }
   function ask(question) {
     return new Promise((resolve) => {
-      if (inTelegram && tg.showConfirm) tg.showConfirm(question, (ok) => resolve(!!ok));
-      else resolve(window.confirm(question));
+      const q = GFI.strip(question);
+      if (inTelegram && tg.showConfirm) tg.showConfirm(q, (ok) => resolve(!!ok));
+      else resolve(window.confirm(q));
     });
   }
 
@@ -287,17 +321,48 @@
       super(message); this.code = code; this.status = status; this.details = details || {};
     }
   }
-  async function api(method, path, body) {
+  // GET javoblari qisqa muddat keshda: orqaga qaytish va bo'limlar orasida yurish bir
+  // zumda; bir vaqtdagi bir xil so'rovlar bitta tarmoq so'roviga birlashadi. Har qanday
+  // o'zgartirish (POST/PUT/DELETE) keshni butunlay tozalaydi — eski ma'lumot qolmaydi.
+  const CACHE_MS = 15000;
+  const cache = new Map();
+  const clone = (x) => (x === null || typeof x !== "object" ? x
+    : (window.structuredClone ? window.structuredClone(x) : JSON.parse(JSON.stringify(x))));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function clearCache() { cache.clear(); }
+  async function api(method, path, body, opts = {}) {
+    if (method === "GET" && !opts.fresh) {
+      const hit = cache.get(path);
+      if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise.then(clone);
+      const promise = request(method, path, body);
+      cache.set(path, { at: Date.now(), promise });
+      promise.catch(() => cache.delete(path));
+      return promise.then(clone);
+    }
+    // O'zgartirishdan oldin ham, keyin ham tozalanadi: shu orada boshlangan GET eski
+    // ma'lumotni keshga yozib qo'ymasin
+    clearCache();
+    return request(method, path, body).finally(clearCache);
+  }
+  async function request(method, path, body, attempt = 0) {
     let res;
+    const ctl = window.AbortController ? new AbortController() : null;
+    // Osilib qolgan tarmoq — cheksiz aylanuvchi o'rniga aniq xato (yuklashlarga ko'proq vaqt)
+    const timer = ctl ? setTimeout(() => ctl.abort(), method === "GET" ? 25000 : 90000) : null;
     try {
       res = await fetch(API + path, {
         method,
         headers: { "Authorization": "tma " + (tg ? tg.initData : ""),
                    "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctl ? ctl.signal : undefined,
       });
     } catch (_) {
+      // Mobil tarmoq bir zum uzilsa — o'qish so'rovi bir marta jim qayta yuboriladi
+      if (method === "GET" && attempt < 1) { await sleep(700); return request(method, path, body, attempt + 1); }
       throw new ApiError(t("netError"), "network", 0);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     if (method !== "GET") MGR.homeAt = 0;   // o'zgartirishdan keyin hisoblar yangilansin
     let json = {};
@@ -308,6 +373,7 @@
     }
     return json.data;
   }
+  api.clear = clearCache;
   const qs = () => (MGR.branchId ? `?branch_id=${MGR.branchId}` : "");
 
   // ---------------- TELEGRAM TUGMALARI ----------------
@@ -331,7 +397,7 @@
     };
     if (inTelegram) {
       mainHandler = run;
-      tg.MainButton.setText(text);
+      tg.MainButton.setText(GFI.strip(text));
       tg.MainButton.onClick(mainHandler);
       tg.MainButton.enable();
       tg.MainButton.show();
@@ -372,8 +438,10 @@
       if (!parts.length) return await renderHome();
       if (parts[0] === "form") return await renderForm(parts[1], parts[2]);
       if (parts[0] === "vacancies") return await renderVacancies();
+      if (parts[0] === "apply") return await applyVacancy(Number(parts[1]) || 0);
       if (parts[0] === "manager") return await renderManager(parts[1]);
       if (parts[0] === "employee") return await renderEmployee(parts[1]);
+      if (parts[0] === "my") return await renderMyApps();
       // 3-bosqich panellari (miniapp/panels.js): #/hr, #/finance, #/director ...
       const panel = window.GFPanels && window.GFPanels.routes[parts[0]];
       if (panel) { if (!ME) await loadMe(); return await panel(parts.slice(1)); }
@@ -408,6 +476,7 @@
 
   // ---------------- DIZAYN BLOKLARI (panels.js ham ishlatadi) ----------------
   const TONES = 8;
+  const chev = () => h("span", { class: "chev", "aria-hidden": "true" }, GFI.icon("chevronRight"));
   const join = (...parts) => parts.filter((x) => x !== null && x !== undefined && x !== "").join(" · ");
   /** "📊 Umumiy" -> ["📊", "Umumiy"]; boshida emoji bo'lmasa — ["", matn]. */
   function splitIcon(label) {
@@ -423,9 +492,11 @@
     return h("div", { class: "tiles" }, ...list.map((it, i) => {
       const wide = it.wide || (list.length % 2 === 1 && i === list.length - 1);
       const tone = (it.tone !== undefined && it.tone !== null ? it.tone : i) % TONES + 1;
+      const tint = it.tone === undefined || it.tone === null ? GFI.tintOf(it.icon) : null;
       const n = Number(it.count) || 0;
       const hasNote = !n && it.note !== undefined && it.note !== null && it.note !== "";
       return h("button", { class: `tile tone-${tone}` + (wide ? " wide" : ""), type: "button",
+                           style: tint ? `--tone:${tint}` : null,
                            "aria-label": n ? `${it.title}: ${n}` : it.title,
                            onclick: it.onclick || (() => go(it.href)) },
         h("span", { class: "ic", "aria-hidden": "true" }, it.icon || "•"),
@@ -439,7 +510,8 @@
   function pageHead(back, icon, title, sub) {
     setBack(back);
     return h("div", { class: "phead" },
-      back ? h("button", { class: "back-btn", type: "button", "aria-label": t("back"), onclick: () => go(back) }, "‹") : null,
+      back ? h("button", { class: "back-btn", type: "button", "aria-label": t("back"), onclick: () => go(back) },
+        GFI.icon("chevronLeft"), h("span", null, t("back"))) : null,
       icon ? h("span", { class: "phead-ic", "aria-hidden": "true" }, icon) : null,
       h("div", { class: "phead-tx" }, h("h1", null, title || ""), sub ? h("div", { class: "sub" }, sub) : null));
   }
@@ -492,12 +564,120 @@
     plans: "🛌", dayoff: "🔄", probation: "🧪", rate: "⭐", staff_regs: "🧾", hr_requests: "📨",
     manager_requests: "🏢", apps: "📥", prob_awaiting: "⏳", fines_pending: "💸", tech_new: "🆕",
     tech_active: "🔧", update: "🔄", draft_apply: "📝", draft_staff_reg: "🪪",
+    interview: "💬", ai_strong: "🔥", my_interview: "📅", my_salary: "💰",
   };
   const initials = (name) => (name || "GF").split(/\s+/).filter(Boolean).slice(0, 2)
     .map((w) => Array.from(w)[0]).join("").toUpperCase();
   function greeting() {
     const hour = new Date(Date.now() + 5 * 3600 * 1000).getUTCHours();   // Toshkent vaqti
     return hour < 11 ? t("goodMorning") : hour < 18 ? t("goodDay") : t("goodEvening");
+  }
+
+  async function switchLang(ev) {
+    const next = LANG === "ru" ? "uz" : "ru";
+    ev.currentTarget.disabled = true;
+    try {
+      await api("PUT", "/me/lang", { lang: next });
+      LANG = next;
+      toast(t("langChanged"));
+      render();
+    } catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
+  }
+
+  // ---------------- 📄 MENING ARIZALARIM (nomzod) ----------------
+  const APP_TONE = { new: "muted", interview: "warn", waiting: "warn", accepted: "ok", rejected: "off" };
+
+  async function renderMyApps() {
+    loadingView(3);
+    if (!ME) await loadMe();
+    const apps = await api("GET", "/my/applications");
+    const head = pageHead("#/", "📄", t("myApps"), t("myAppsHint"));
+    if (!apps.length) {
+      return mount(head, emptyState("🗂", t("myEmpty"), t("myEmptyHint")),
+        h("button", { class: "btn", type: "button", style: "margin-top:16px", onclick: () => go("#/vacancies") },
+          "💼 " + t("vacancies")));
+    }
+    mount(head, ...apps.map(myAppCard));
+  }
+
+  /** Bir martalik amal tugmasi: bosilganda bloklanadi, xatoda qayta yoqiladi. */
+  function myAct(label, cls, fn) {
+    return h("button", { class: "btn " + (cls || ""), type: "button", onclick: async (ev) => {
+      const el = ev.currentTarget;
+      el.disabled = true;
+      try {
+        if ((await fn()) === false) { el.disabled = false; return; }
+        toast(t("mySent"));
+        renderMyApps();
+      } catch (e) {
+        toast(e.message, true);
+        if (e.status === 409 || e.status === 404) renderMyApps(); else el.disabled = false;
+      }
+    } }, label);
+  }
+
+  /** Matn yozib yuboriladigan ichki forma (boshqa vaqt / boshqa summa). */
+  function inlineAsk(holder, placeholder, max, send) {
+    const input = h("input", { class: "field", type: "text", maxlength: max, placeholder, enterkeyhint: "send" });
+    const submit = myAct(t("send"), "", async () => {
+      const v = input.value.trim();
+      if (v.length < 2) { input.focus(); return false; }
+      await send(v);
+    });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit.click(); });
+    holder.replaceChildren(h("div", { class: "inline-ask" }, input, submit));
+    input.focus();
+  }
+
+  function myAppCard(a) {
+    const blocks = [];
+    if (a.ai_open) {
+      blocks.push(h("div", { class: "my-blk" }, h("div", { class: "meta" }, "💬 " + t("myAi")),
+        h("div", { class: "card-actions" }, h("button", { class: "btn", type: "button", onclick: () => go("#/interview") }, t("myAiGo")))));
+    }
+    const iv = a.interview;
+    if (iv) {
+      const holder = h("div");
+      const when = [iv.date, iv.time].filter(Boolean).join(" · ");
+      const state = iv.status === "confirmed" ? t("myIvConfirmed") : iv.status === "reschedule" ? t("myIvAsked") : null;
+      blocks.push(h("div", { class: "my-blk" },
+        h("div", { class: "my-blk-t" }, t("myIv")),
+        when ? h("div", { class: "meta" }, "🗓 " + when) : null,
+        iv.location ? h("div", { class: "meta" }, "📍 " + iv.location) : null,
+        iv.comment ? h("div", { class: "meta note-text" }, iv.comment) : null,
+        iv.attendance_label && iv.attendance ? h("div", { class: "meta" }, iv.attendance_label) : null,
+        state ? h("div", { class: "meta my-state" + (iv.status === "reschedule" ? " wait" : "") }, state) : null,
+        // Javobni o'zgartirish mumkin: tanlanmagan variant tugmasi qoladi
+        iv.can_respond ? h("div", { class: "card-actions" },
+          iv.status !== "confirmed" ? myAct(t("myIvYes"), iv.status === "reschedule" ? "secondary" : "",
+            () => api("POST", `/my/interviews/${iv.id}/confirm`)) : null,
+          iv.status !== "reschedule" ? h("button", { class: "btn secondary", type: "button", onclick: () => inlineAsk(holder, t("myIvOtherPh"), 300,
+            (v) => api("POST", `/my/interviews/${iv.id}/reschedule`, { value: v })) }, t("myIvOther")) : null) : null,
+        holder));
+    }
+    const sal = a.salary || {};
+    if (sal.state && sal.state !== "none") {
+      const holder = h("div");
+      const line = sal.state === "agreed" ? t("mySalAgreed", sal.amount)
+        : sal.state === "hr_offered" ? t("mySalOffer", sal.amount) : t("mySalWait", sal.amount);
+      blocks.push(h("div", { class: "my-blk" },
+        h("div", { class: "my-blk-t" }, t("mySal")),
+        h("div", { class: "meta" + (sal.state === "agreed" ? " my-state" : "") }, line),
+        sal.can_answer ? h("div", { class: "card-actions" },
+          myAct(t("mySalYes"), "", async () => {
+            if (!(await ask(t("mySalConfirm", sal.amount)))) return false;
+            await api("POST", `/my/applications/${a.id}/salary/agree`);
+          }),
+          h("button", { class: "btn secondary", type: "button", onclick: () => inlineAsk(holder, t("mySalOtherPh"), 100,
+            (v) => api("POST", `/my/applications/${a.id}/salary/counter`, { value: v })) }, t("mySalOther"))) : null,
+        holder));
+    }
+    return h("div", { class: "req my-app" },
+      h("div", { class: "req-head" },
+        h("div", null, h("div", { class: "title" }, a.title || "—"),
+          h("div", { class: "meta" }, join(a.branch, "#" + a.id, (a.created_at || "").slice(0, 10)))),
+        h("span", { class: "badge " + (APP_TONE[a.status] || "muted") }, a.status_label || a.status)),
+      ...blocks);
   }
 
   async function renderHome() {
@@ -525,7 +705,16 @@
                    href: "#/form/staff_update", count: ME.needs_update ? 1 : 0 });
     }
     if (s.has("apply")) items.push({ icon: "📝", title: t("apply"), hint: draftHint("apply", t("applyHint")), href: "#/form/apply" });
+    if (ME.interview && ME.interview.status !== "expired") {
+      items.unshift({ icon: "💬", title: t("ivTile"), hint: ME.interview.open ? t("ivTileOpen") : t("ivTileDone"),
+                      href: "#/interview", count: ME.interview.open ? 1 : 0 });
+    }
     if (s.has("staff_reg")) items.push({ icon: "🪪", title: t("staffReg"), hint: draftHint("staff_reg", t("staffRegHint")), href: "#/form/staff_reg" });
+    if (ME.has_applied) {
+      const mine = ((badges.me || {}).items || []).filter((i) => i.key.startsWith("my_"))
+        .reduce((n, i) => n + i.count, 0);
+      items.push({ icon: "📄", title: t("myApps"), hint: t("myAppsHint"), href: "#/my", count: mine });
+    }
     items.push({ icon: "💼", title: t("vacancies"), hint: t("vacanciesHint"), href: "#/vacancies" });
 
     // «Bugun nima qilish kerak» — barcha bo'limlardagi kutayotgan ishlar bitta ro'yxatda
@@ -542,7 +731,7 @@
           h("span", { class: "ico", "aria-hidden": "true" }, TODO_ICONS[it.key] || "📌"),
           h("span", { class: "body" }, h("div", { class: "title" }, t("todo_" + it.key))),
           h("span", { class: "count" }, String(it.count)),
-          h("span", { class: "chev", "aria-hidden": "true" }, "›"))))];
+          chev())))];
     } else if (Object.keys(badges).length) {
       todoBlock = [h("div", { class: "allgood" }, h("span", { class: "big", "aria-hidden": "true" }, "☕"),
         h("div", null, h("b", null, t("allGood")), h("div", { class: "meta" }, t("allGoodHint"))))];
@@ -553,7 +742,8 @@
       h("section", { class: "hero" },
         h("div", { class: "hero-row" },
           h("div", { class: "avatar", "aria-hidden": "true" }, initials(ME.name)),
-          h("div", null, h("div", { class: "hello" }, greeting()), h("h1", null, ME.name || "Gulnora Farm"))),
+          h("div", { class: "hero-tx" }, h("div", { class: "hello" }, greeting()), h("h1", null, ME.name || "Gulnora Farm")),
+          h("button", { class: "lang-btn", type: "button", onclick: switchLang }, "🌐 " + t("langSwitch"))),
         chipsRow.length ? h("div", { class: "hero-chips" }, ...chipsRow.map((x) => h("span", { class: "chip" }, x))) : null),
       ME.needs_update ? h("div", { class: "notice", style: "margin-top:14px" }, t("needUpdate")) : null,
       ...todoBlock,
@@ -794,7 +984,7 @@
                            onclick: () => { FORM.editing = true; go(`#/form/${FORM.name}/${s.key}`); } },
         h("span", { class: "body" }, h("div", { class: "k" }, s.label),
           h("div", { class: "v" + (empty ? " empty" : "") }, empty ? t("missing") : (val || "—"))),
-        h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+        chev());
     });
     const restart = h("button", { class: "btn danger", type: "button", onclick: async () => {
       if (!(await ask(t("restartQ")))) return;
@@ -818,10 +1008,10 @@
     const label = FORM.name === "apply" ? t("sendApply") : FORM.name === "staff_update" ? t("sendUpdate") : t("sendStaff");
     setMain(label, async () => {
       try {
-        await api("POST", `/forms/${FORM.name}/submit`);
+        const result = await api("POST", `/forms/${FORM.name}/submit`);
         const form = FORM.name;
         FORM.name = null; FORM.state = null;
-        renderSent(form);
+        renderSent(form, result);
       } catch (e) {
         if (e.code === "incomplete") {
           FORM.state = await api("GET", `/forms/${FORM.name}`);
@@ -832,14 +1022,17 @@
     });
   }
 
-  function renderSent(form) {
+  function renderSent(form, result) {
     hideMain();
     setBack(null);
     haptic("success");
     const [title, hint] = form === "apply" ? [t("sentApply"), t("sentApplyHint")]
       : form === "staff_update" ? [t("sentUpdate"), t("sentUpdateHint")] : [t("sentStaff"), t("sentStaffHint")];
+    const iv = form === "apply" && result && result.interview_id;
     mount(h("div", { class: "center-state" }, h("div", { class: "big" }, "✅"), h("h3", null, title),
       h("div", null, hint),
+      iv ? h("div", { class: "notice ok", style: "margin-top:16px;text-align:left" }, t("ivAfterApply")) : null,
+      iv ? h("button", { class: "btn", type: "button", onclick: () => go("#/interview") }, t("ivGo")) : null,
       h("button", { class: "btn secondary", type: "button", onclick: () => go("#/") }, t("home"))));
   }
 
@@ -856,12 +1049,21 @@
       h("div", { class: "meta" }, [v.branch, v.salary, v.work_time].filter(Boolean).join(" · ")),
       v.requirements ? h("div", { class: "meta" }, v.requirements) : null,
       canApply ? h("div", { class: "card-actions" }, h("button", { class: "btn", type: "button", onclick: async () => {
-        try {
-          FORM.state = await api("POST", "/forms/apply/vacancy", { vacancy_id: v.id });
-          FORM.name = "apply";
-          go(FORM.state.complete ? "#/form/apply/summary" : `#/form/apply/${FORM.state.next_step}`);
-        } catch (e) { toast(e.message, true); }
+        try { await startVacancyApply(v.id); } catch (e) { toast(e.message, true); }
       } }, t("applyFor"))) : null)));
+  }
+  async function startVacancyApply(vid) {
+    FORM.state = await api("POST", "/forms/apply/vacancy", { vacancy_id: vid });
+    FORM.name = "apply";
+    go(FORM.state.complete ? "#/form/apply/summary" : `#/form/apply/${FORM.state.next_step}`);
+  }
+  /** Botdagi «📱 Ilovada to'ldirish» tugmasi: ?go=apply/{vid} → shu vakansiyaga anketa. */
+  async function applyVacancy(vid) {
+    loadingView(3);
+    if (!ME) await loadMe();
+    if (!ME.sections.includes("apply")) return go("#/");
+    if (!vid) return go("#/form/apply");
+    try { await startVacancyApply(vid); } catch (e) { toast(e.message, true); go("#/vacancies"); }
   }
 
   // ---------------- FILIAL RAHBARI PANELI ----------------
@@ -889,7 +1091,7 @@
         ...home.branches.map((b) => h("button", { class: "row", type: "button",
           onclick: () => { MGR.branchId = b.id; render(); } },
           h("span", { class: "ico", "aria-hidden": "true" }, "🏢"), h("span", { class: "body" }, h("div", { class: "title" }, b.name)),
-          h("span", { class: "chev", "aria-hidden": "true" }, "›")))));
+          chev()))));
     }
     MGR.home = home;
     const c = home.counts;
@@ -1370,12 +1572,27 @@
     api, h, t, mount, setMain, hideMain, setBack, go, toast, ask, haptic, loadingView,
     renderError, labeled, select, me: () => ME, lang: () => LANG,
     // dizayn bloklari
-    tiles, pageHead, emptyState, hintBox, group, chips, toggleSwitch, textArea, splitIcon,
+    tiles, pageHead, emptyState, hintBox, group, chips, toggleSwitch, textArea, splitIcon, chev,
+    icon: (name) => GFI.icon(name),
     // rasm yuklash (texnik natija rasmi va h.k.)
     compressImage, toBase64, maxBytes: MAX_BYTES,
   };
 
   // ---------------- ISHGA TUSHIRISH ----------------
+  // Katta sarlavha pastga surilganda ixchamlashadi (gisterezis — chegarada titramasin)
+  let scrollTick = false;
+  window.addEventListener("scroll", () => {
+    if (scrollTick) return;
+    scrollTick = true;
+    requestAnimationFrame(() => {
+      scrollTick = false;
+      const el = document.documentElement;
+      const y = window.scrollY;
+      if (y > 40 && !el.classList.contains("scrolled")) el.classList.add("scrolled");
+      else if (y < 12 && el.classList.contains("scrolled")) el.classList.remove("scrolled");
+    });
+  }, { passive: true });
+
   function start() {
     if (!inTelegram) {
       const lang = (navigator.language || "").startsWith("ru") ? "ru" : "uz";
@@ -1393,8 +1610,25 @@
     tg.ready();
     tg.expand();
     try { tg.setHeaderColor("secondary_bg_color"); } catch (_) { /* eski klient */ }
+    try { tg.setBackgroundColor("secondary_bg_color"); } catch (_) { /* eski klient */ }
+    // Ro'yxatni pastga surganda ilova tasodifan yopilib ketmasin (Bot API 7.7+)
+    try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (_) { /* eski klient */ }
     tg.BackButton.onClick(onBack);
+    openDeepLink();
     render();
+  }
+  /** ?go=hr/app/12 → #/hr/app/12 (faqat xavfsiz belgilar; tarixga yozilmaydi). */
+  function openDeepLink() {
+    try {
+      const params = new URLSearchParams(location.search);
+      const target = params.get("go");
+      if (!target) return;
+      params.delete("go");
+      const rest = params.toString();
+      const url = location.pathname + (rest ? "?" + rest : "");
+      if (/^[a-z0-9][a-z0-9/_-]{0,80}$/i.test(target) && !target.includes("//")) history.replaceState(null, "", url + "#/" + target);
+      else history.replaceState(null, "", url + location.hash);
+    } catch (_) { /* eski brauzer — bosh sahifa ochiladi */ }
   }
   start();
 })();

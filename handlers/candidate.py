@@ -1,4 +1,5 @@
 """Nomzod handlerlari: vakansiyalar, ariza topshirish, suhbat tasdiqlash."""
+import logging
 from datetime import datetime
 
 from aiogram import Router, F, Bot
@@ -14,13 +15,14 @@ from i18n import t, tf, canon, norm_lang
 from utils import (
     vacancy_text, application_summary, safe_send,
     now_tk, send_application_card, send_application_resume,
-    normalize_phone, phone_from_contact, PHONE_HINT, update_interview_channel,
-    missing_application_fields,
+    normalize_phone, phone_from_contact, PHONE_HINT,
+    missing_application_fields, esc,
 )
 from services import drafts, forms
 from services import submit as submit_svc
 
 router = Router()
+logger = logging.getLogger("hrbot.candidate")
 
 PHONE_ASK = (
     "📱 Telefon raqamingizni yozing.\n"
@@ -198,6 +200,16 @@ async def _start_apply(message: Message, state: FSMContext, vacancy=None, lang=N
         return
     await state.set_state(Apply.full_name)
     await message.answer(t("apply.intro", lang), reply_markup=kb.cancel_kb(lang))
+    # Xuddi shu anketa ilovada — bitta ekranda, tugmalar bilan tezroq
+    app_kb = kb.miniapp_route_kb(
+        "📱 Ilovada to'ldirish" if lang != "ru" else "📱 Заполнить в приложении",
+        f"apply/{vacancy['id']}" if vacancy else "form/apply")
+    if app_kb:
+        await message.answer(
+            "⚡ Anketani ilovada tezroq to'ldirish mumkin — javoblar shu yerdagi bilan "
+            "umumiy saqlanadi." if lang != "ru" else
+            "⚡ Анкету быстрее заполнить в приложении — ответы сохраняются общие.",
+            reply_markup=app_kb)
 
 
 @router.callback_query(F.data == f"draft_restart:{forms.APPLY}")
@@ -940,6 +952,12 @@ async def app_confirm_cb(call: CallbackQuery, state: FSMContext, bot: Bot):
 
     # HR/Admin ga kartochka + nomzodlar kanaliga post (Mini App bilan umumiy)
     await submit_svc.notify_new_application(bot, aid)
+    # 🤖 AI saralash suhbatiga taklif (yoqilgan bo'lsa)
+    try:
+        from services import ai_interview
+        await ai_interview.maybe_invite(bot, aid)
+    except Exception:
+        logger.exception("AI suhbat taklifida xato (ariza %s)", aid)
 
 
 # ---------------- MENING ARIZALARIM ----------------
@@ -950,11 +968,21 @@ async def my_applications(message: Message):
     if not apps:
         await message.answer("Sizda hali arizalar yo'q. «💼 Vakansiyalar» dan tanlang.")
         return
+    markup = kb.applications_list_kb(apps, prefix="myapp")
+    app_btn = kb.miniapp_route_kb("📱 Ilovada ochish — suhbat va oylikka javob", "my")
+    if app_btn:
+        markup.inline_keyboard.extend(app_btn.inline_keyboard)
     await message.answer(
         f"📄 <b>Mening arizalarim</b>\n\nJami: <b>{len(apps)}</b> ta\n"
         "Batafsil ko'rish uchun arizani tanlang:",
-        reply_markup=kb.applications_list_kb(apps, prefix="myapp"),
+        reply_markup=markup,
     )
+    from handlers.ai_interview import resume_markup
+    pending = await resume_markup(message.from_user.id)
+    if pending:
+        await message.answer("🤖 HR bo'limining qisqa savollari sizni kutmoqda — "
+                             "javob bersangiz, arizangiz tezroq ko'rib chiqiladi.",
+                             reply_markup=pending[1])
 
 
 @router.callback_query(F.data.startswith("myapp:"))
@@ -973,31 +1001,23 @@ async def my_application_view(call: CallbackQuery, bot: Bot):
 # ---------------- SUHBATNI TASDIQLASH / BOSHQA VAQT ----------------
 @router.callback_query(F.data.startswith("iok:"))
 async def interview_confirm(call: CallbackQuery, bot: Bot):
+    """Nomzod suhbatni tasdiqlaydi (Mini App bilan umumiy, atomik)."""
+    from services import candidate_actions as ca
+    from services.manager import ActionError
     iid = int(call.data.split(":")[1])
-    interview = await q.get_interview(iid)
-    if not interview:
-        await call.answer("Suhbat topilmadi.", show_alert=True)
+    user = await q.get_user(call.from_user.id)
+    try:
+        await ca.confirm_interview(bot, user, iid)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
         return
-    await q.set_interview_status(iid, "confirmed")
-    await call.message.edit_text(
-        call.message.html_text + "\n\n✅ <b>Siz suhbatni tasdiqladingiz!</b>"
-    )
+    try:
+        await call.message.edit_text(
+            call.message.html_text + "\n\n✅ <b>Siz suhbatni tasdiqladingiz!</b>"
+        )
+    except Exception:
+        pass
     await call.answer("Tasdiqlandi ✅")
-    # HRga xabar
-    app = await q.get_application(interview["application_id"])
-    # Suhbat kanalidagi postni yangilaymiz (nomzod javobi = tasdiqladi)
-    fresh = await q.get_interview(iid)
-    if app and fresh:
-        await update_interview_channel(bot, fresh, app)
-    if interview.get("created_by"):
-        creator = await q.get_user_by_id(interview["created_by"])
-        if creator:
-            await safe_send(
-                bot, creator["tg_id"],
-                f"✅ Nomzod <b>{app['full_name']}</b> (ariza #{app['id']}) "
-                f"suhbatni tasdiqladi.\n📅 {interview['date']} {interview['time']}, "
-                f"{interview['location']}",
-            )
 
 
 @router.callback_query(F.data.startswith("ire:"))
@@ -1013,28 +1033,18 @@ async def interview_reschedule_start(call: CallbackQuery, state: FSMContext):
 
 @router.message(RescheduleForm.text, F.text)
 async def interview_reschedule_send(message: Message, state: FSMContext, bot: Bot):
+    from services import candidate_actions as ca
+    from services.manager import ActionError
     data = await state.get_data()
     iid = data.get("interview_id")
     await state.clear()
-    interview = await q.get_interview(iid)
-    if not interview:
-        await message.answer("Suhbat topilmadi.")
+    user = await q.get_user(message.from_user.id)
+    try:
+        await ca.reschedule_interview(bot, user, iid, message.text)
+    except ActionError as e:
+        await message.answer(e.message)
         return
-    await q.set_interview_status(iid, "reschedule")
-    app = await q.get_application(interview["application_id"])
-    # Suhbat kanalidagi postni yangilaymiz (nomzod javobi = boshqa vaqt)
-    fresh = await q.get_interview(iid)
-    if app and fresh:
-        await update_interview_channel(bot, fresh, app)
     await message.answer("✅ Taklifingiz HR ga yuborildi. Ular siz bilan bog'lanadi.")
-    if interview.get("created_by"):
-        creator = await q.get_user_by_id(interview["created_by"])
-        if creator:
-            await safe_send(
-                bot, creator["tg_id"],
-                f"🔄 Nomzod <b>{app['full_name']}</b> (ariza #{app['id']}) "
-                f"boshqa vaqt taklif qildi:\n\n«{message.text.strip()}»",
-            )
 
 
 # ---------------- OYLIK KELISHUVI (nomzod tomoni) ----------------
@@ -1047,33 +1057,25 @@ async def _notify_hr(bot: Bot, text, reply_markup=None):
 
 @router.callback_query(F.data.startswith("candsal_ok:"))
 async def candidate_salary_agree(call: CallbackQuery, bot: Bot):
-    """Nomzod HR taklif qilgan oylikni tasdiqlaydi."""
+    """Nomzod HR taklif qilgan oylikni tasdiqlaydi (Mini App bilan umumiy, atomik)."""
+    from services import candidate_actions as ca
+    from services.manager import ActionError
     aid = int(call.data.split(":")[1])
-    app = await q.get_application(aid)
     user = await q.get_user(call.from_user.id)
-    if not app or not user or app.get("user_id") != user["id"]:
-        await call.answer("Ariza topilmadi.", show_alert=True)
+    try:
+        res = await ca.agree_salary(bot, user, aid)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
         return
-    amount = await q.agree_salary(aid)
-    # Profil mavjud bo'lsa — darhol oylikni yozamiz
-    profile = await q.get_employee_profile(user["id"])
-    if profile:
-        await q.update_monthly_salary(user["id"], amount)
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
     await call.message.answer(
-        f"✅ Rahmat! Siz <b>{amount}</b> oylikni tasdiqladingiz. "
+        f"✅ Rahmat! Siz <b>{esc(res['amount'])}</b> oylikni tasdiqladingiz. "
         "HR bo'limi tez orada siz bilan bog'lanadi."
     )
     await call.answer("Tasdiqlandi ✅")
-    await _notify_hr(
-        bot,
-        f"✅ <b>Oylik kelishildi</b>\n\n"
-        f"👤 {app.get('full_name')} (ariza #{aid}) siz taklif qilgan oylikni "
-        f"tasdiqladi: <b>{amount}</b>.",
-    )
 
 
 @router.callback_query(F.data.startswith("candsal_other:"))
@@ -1099,24 +1101,20 @@ async def candidate_salary_counter_start(call: CallbackQuery, state: FSMContext)
 
 @router.message(SalaryNegoForm.candidate_amount, F.text)
 async def candidate_salary_counter_send(message: Message, state: FSMContext, bot: Bot):
-    amount = message.text.strip()
+    from services import candidate_actions as ca
+    from services.manager import ActionError
     data = await state.get_data()
     aid = data.get("sal_aid")
-    await state.clear()
-    app = await q.get_application(aid)
-    if not app:
-        await message.answer("Ariza topilmadi.")
+    user = await q.get_user(message.from_user.id)
+    try:
+        res = await ca.counter_salary(bot, user, aid, message.text)
+    except ActionError as e:
+        if e.code != "invalid":          # noto'g'ri summa — qayta yozish mumkin
+            await state.clear()
+        await message.answer(e.message)
         return
-    await q.set_salary_offer(aid, amount, "candidate")
+    await state.clear()
     await message.answer(
-        f"📤 Taklifingiz HR bo'limiga yuborildi: <b>{amount}</b>.\n"
+        f"📤 Taklifingiz HR bo'limiga yuborildi: <b>{esc(res['amount'])}</b>.\n"
         "Ular tasdiqlashi yoki boshqa summa taklif qilishi mumkin."
-    )
-    await _notify_hr(
-        bot,
-        f"💰 <b>Nomzoddan oylik taklifi</b>\n\n"
-        f"👤 {app.get('full_name')} (ariza #{aid}) o'zi xohlagan oylikni "
-        f"taklif qilmoqda: <b>{amount}</b>.\n\n"
-        "Tasdiqlaysizmi yoki boshqa summa taklif qilasizmi?",
-        reply_markup=kb.hr_salary_offer_kb(aid),
     )

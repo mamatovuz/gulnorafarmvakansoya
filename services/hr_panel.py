@@ -681,6 +681,8 @@ async def _open_vacancy(bot, user, req, rid):
         "responsibilities": "HR suhbatida aniqlanadi.",
         "conditions": f"Rahbar so'rovi #{rid} asosida ochildi.", "is_active": True,
     }, created_by=user["id"])
+    from services import ai_insights
+    await ai_insights.notify_vacancy_matches(bot, vid)
     channel = await q.get_setting("vacancy_channel") or await q.get_setting("secret_channel")
     if not channel:
         return vid, "no_channel"

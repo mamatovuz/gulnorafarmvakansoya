@@ -499,17 +499,21 @@ def _esc(text):
 # ---------------- FILIAL RAHBARLARI ----------------
 async def branch_manager_users(branch_id):
     """Filial rahbarlari. users.branch_id bo'sh bo'lsa xodim profilidagi
-    filial ham hisobga olinadi (aks holda bunday rahbarga so'rov bormasdi)."""
+    filial ham hisobga olinadi (aks holda bunday rahbarga so'rov bormasdi).
+    Filialga biriktirilgan ADMIN ham rahbar sanaladi (admin + filial rahbari) —
+    17:00 kunlik dam olish so'rovi va eslatmalar unga ham keladi."""
     if not branch_id:
         return []
-    result = []
-    for u in await q.list_users_by_role(ROLE_MANAGER):
-        bid = u.get("branch_id")
-        if not bid:
-            profile = await q.get_employee_profile(u["id"])
-            bid = profile.get("branch_id") if profile else None
-        if bid == branch_id and u.get("tg_id"):
-            result.append(u)
+    result, seen = [], set()
+    for role in (ROLE_MANAGER, ROLE_ADMIN):
+        for u in await q.list_users_by_role(role):
+            bid = u.get("branch_id")
+            if not bid:
+                profile = await q.get_employee_profile(u["id"])
+                bid = profile.get("branch_id") if profile else None
+            if bid == branch_id and u.get("tg_id") and u["tg_id"] not in seen:
+                seen.add(u["tg_id"])
+                result.append(u)
     return result
 
 

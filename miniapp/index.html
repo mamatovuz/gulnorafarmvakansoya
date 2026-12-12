@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <title>Gulnora Farm</title>
   <!-- Telegram Mini App SDK (rasmiy) -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <div id="app" aria-live="polite">
@@ -17,8 +19,11 @@
   </div>
   <div id="mainbar" class="mainbar" hidden></div>
   <div id="toast" class="toast" role="alert" hidden></div>
+  <!-- SVG ikonlar: emoji o'rniga SF Symbols uslubidagi ikonlar (birinchi yuklanadi) -->
+  <script src="icons.js?v=8"></script>
   <!-- Rol panellari (3-bosqich) — app.js dan oldin o'z bo'limlarini ro'yxatdan o'tkazadi -->
-  <script src="panels.js"></script>
-  <script src="app.js"></script>
+  <script src="panels.js?v=8"></script>
+  <script src="ai.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

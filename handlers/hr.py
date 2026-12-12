@@ -2874,6 +2874,9 @@ async def vac_new_active(call: CallbackQuery, state: FSMContext):
     await call.message.answer("✅ <b>Vakansiya yaratildi!</b>\n\n" + vacancy_text(v),
                               reply_markup=menu)
     await call.answer("Yaratildi ✅")
+    if active:
+        from services import ai_insights
+        await ai_insights.notify_vacancy_matches(call.bot, vid)
 
 
 # ---------------- XABARNOMA ----------------

@@ -353,6 +353,8 @@ CREATE TABLE IF NOT EXISTS employee_profiles (
     update_required INTEGER NOT NULL DEFAULT 0,  -- admin «ma'lumotlarni yangilash» so'ragan
     update_requested_at TEXT,
     updated_by_self_at TEXT,      -- xodim oxirgi marta o'zi yangilagan vaqt
+    update_reminded_at TEXT,      -- «yangilang» eslatmasi oxirgi marta yuborilgan vaqt
+    update_remind_count INTEGER NOT NULL DEFAULT 0,  -- shu so'rov bo'yicha nechta eslatma
     created_at TEXT DEFAULT (datetime('now','+5 hours')),
     updated_at TEXT DEFAULT (datetime('now','+5 hours'))
 );
@@ -772,6 +774,82 @@ CREATE TABLE IF NOT EXISTS form_drafts (
     updated_at TEXT DEFAULT (datetime('now','+5 hours')),
     UNIQUE(user_id, form)
 );
+
+-- 🤖 AI saralash suhbati: nomzod ↔ «HR bo'limi» yozishmasi va AI bahosi
+CREATE TABLE IF NOT EXISTS ai_interviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL,
+    user_id INTEGER,                      -- nomzod (users.id)
+    tg_id INTEGER,
+    lang TEXT,
+    status TEXT NOT NULL DEFAULT 'invited', -- invited / active / finished / evaluated / expired
+    channel TEXT,                         -- oxirgi javob qayerdan: bot / app
+    messages TEXT NOT NULL DEFAULT '[]',  -- [{role: ai|candidate, text, at, voice}]
+    turns INTEGER NOT NULL DEFAULT 0,     -- nomzod javoblari soni
+    busy_at TEXT,                         -- AI javob yozmoqda (parallel yozuvdan himoya)
+    score INTEGER,                        -- 0..100
+    verdict TEXT,                         -- strong / possible / weak
+    report TEXT,                          -- baholash (JSON)
+    provider TEXT,
+    model TEXT,
+    error TEXT,                           -- oxirgi texnik xato (HR ko'radi)
+    hr_feedback TEXT,                     -- correct / wrong — «AI to'g'ri baholadimi?»
+    feedback_by INTEGER,
+    feedback_at TEXT,
+    alerted INTEGER NOT NULL DEFAULT 0,   -- «kuchli nomzod» xabari yuborilganmi
+    reminded INTEGER NOT NULL DEFAULT 0,  -- boshlamagan nomzodga eslatma ketganmi
+    invited_by INTEGER,                   -- HR qo'lda taklif qilgan bo'lsa (users.id)
+    created_at TEXT DEFAULT (datetime('now','+5 hours')),
+    started_at TEXT,
+    finished_at TEXT,
+    evaluated_at TEXT
+);
+
+-- Har bir AI chaqiruvi (token hisobi, xatolar) — admin «AI sozlamalari»da ko'radi
+CREATE TABLE IF NOT EXISTS ai_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    purpose TEXT,                         -- interview / evaluate / report / test / voice
+    provider TEXT,
+    model TEXT,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    ok INTEGER NOT NULL DEFAULT 1,
+    error TEXT,
+    ref TEXT,
+    created_at TEXT DEFAULT (datetime('now','+5 hours'))
+);
+
+-- Lavozim bo'yicha baholash mezonlari (admin yozadi; '*' — umumiy)
+CREATE TABLE IF NOT EXISTS ai_rubrics (
+    position TEXT PRIMARY KEY,            -- kalit: lavozim nomi (emojisiz, kichik harf)
+    title TEXT,
+    requirements TEXT,
+    updated_by INTEGER,
+    updated_at TEXT DEFAULT (datetime('now','+5 hours'))
+);
+
+-- Nomzodlar zaxirasidan yangi vakansiyaga taklif (bir bosishda)
+CREATE TABLE IF NOT EXISTS pool_invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL,      -- nomzodning arizasi
+    vacancy_id INTEGER,
+    tg_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'sent',  -- sent / interested / declined / failed
+    invited_by INTEGER,                   -- HR (users.id)
+    created_at TEXT DEFAULT (datetime('now','+5 hours')),
+    answered_at TEXT
+);
+
+-- Direktor uchun oylik AI tahlil (har oy bittadan)
+CREATE TABLE IF NOT EXISTS ai_reports (
+    period TEXT PRIMARY KEY,              -- YYYY-MM
+    text TEXT,
+    data TEXT,                            -- tahlil uchun yig'ilgan raqamlar (JSON)
+    provider TEXT,
+    model TEXT,
+    created_by INTEGER,
+    created_at TEXT DEFAULT (datetime('now','+5 hours'))
+);
 """
 
 # Shuncha kundan beri tegilmagan qoralamalar ishga tushishda o'chiriladi
@@ -940,6 +1018,8 @@ EMPLOYEE_PROFILE_COLUMNS = {
     "update_required": "INTEGER NOT NULL DEFAULT 0",
     "update_requested_at": "TEXT",
     "updated_by_self_at": "TEXT",
+    "update_reminded_at": "TEXT",
+    "update_remind_count": "INTEGER NOT NULL DEFAULT 0",
 }
 
 FINES_COLUMNS = {

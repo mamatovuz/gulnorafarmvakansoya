@@ -442,6 +442,41 @@ async def monthly_reports_loop(bot: Bot, interval_seconds=300):
         await asyncio.sleep(interval_seconds)
 
 
+
+# ---------------- 🤖 AI: SUHBAT NAZORATI + DIREKTORGA OYLIK TAHLIL ----------------
+async def _run_ai_director_report(bot: Bot):
+    """Har oyning 1-kuni (soat `ai_report_time`, standart 09:00) — o'tgan oy tahlili."""
+    from services import ai_client, ai_insights
+    now = now_tk()
+    if now.day != 1 or not _time_reached(now, await q.get_setting("ai_report_time", "09:00"),
+                                         "09:00"):
+        return False
+    s = await ai_client.get_settings()
+    if not (s["ai_enabled"] and s["ai_director_report"]) or not await ai_client.is_ready():
+        return False
+    period = ai_insights.prev_period(now.strftime("%Y-%m"))
+    flag_key = f"ai_director_report_sent:{period}"
+    if await q.get_setting(flag_key):
+        return False
+    await q.set_setting(flag_key, "1")   # avval belgi — qayta ishga tushsa ikki marta ketmasin
+    sent = await ai_insights.send_director_report(bot, period)
+    logger.info("Direktorga oylik AI tahlil yuborildi: %s ta (%s)", sent, period)
+    return True
+
+
+async def ai_loop(bot: Bot, interval_seconds=300):
+    from services import ai_interview
+    while True:
+        for job, name in ((ai_interview.maintenance, "AI suhbatlar nazorati"),
+                          (_run_ai_director_report, "direktor AI tahlili")):
+            try:
+                await job(bot)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("AI: %s da xatolik", name)
+        await asyncio.sleep(interval_seconds)
+
 # ---------------- KUNLIK DAM OLISH: 17:00 RAHBARGA SO'ROV ----------------
 async def _run_dayoff_prompt(bot: Bot):
     now = now_tk()

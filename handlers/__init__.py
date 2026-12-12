@@ -3,12 +3,14 @@ from aiogram import Dispatcher
 from handlers import (
     common, candidate, hr, admin, staff, staffreg, attendance, accountant,
     dayoff, positions, advance, it, salaryraise, dayoff_plan, hrrequest,
-    branchtransfer, empmanage, tech, reports, fines,
+    branchtransfer, empmanage, tech, reports, fines, ai_interview,
 )
 
 
 def register_all(dp: Dispatcher):
     dp.include_router(common.router)
+    # 🤖 AI saralash suhbati — o'z FSM holati (nomzod javoblari) bilan, oldinroq
+    dp.include_router(ai_interview.router)
     # Excel hisobotlar (aniq tugma matnlari + o'z FSM holati) — oldinroq
     dp.include_router(reports.router)
     # Jarimalar nazorati (ijro/bekor) — o'z FSM holati va tugmalari bilan

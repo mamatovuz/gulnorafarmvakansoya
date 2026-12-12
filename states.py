@@ -400,3 +400,9 @@ class ManagerFineForm(StatesGroup):
     """Filial rahbari o'z filiali xodimiga jarima qo'llaydi."""
     amount = State()
     reason = State()
+
+
+class AIInterview(StatesGroup):
+    """🤖 Nomzod HR bo'limining saralash savollariga javob yozmoqda (matn yoki ovoz).
+    Yozishma bazada (ai_interviews) — bu holat faqat xabarlarni yo'naltiradi."""
+    chat = State()

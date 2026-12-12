@@ -122,6 +122,116 @@ async def send_profile_update(bot, tg_ids, label, total, actor_tg, actor_name):
     return sent
 
 
+# ---------- 👁 Kuzatuv: kim yangiladi, kim yo'q · ⏰ eslatma · 🚫 bekor qilish ----------
+UPDATE_STATES = ("waiting", "done", "all")
+PROFILE_REMIND_TEXT = (
+    "⏰ <b>Eslatma: ma'lumotlaringizni yangilang</b>\n\n"
+    "Hurmatli <b>{name}</b>, sizdan ma'lumotlaringizni yangilash va tasdiqlash "
+    "so'ralgan edi, lekin hali yangilanmagan.\n\n"
+    "Iltimos, pastdagi «🔄 Yangilash» tugmasini bosing, ma'lumotlaringizni tekshiring "
+    "va <b>tasdiqlang</b>. Yangilamaguningizcha botning boshqa bo'limlari yopiq turadi."
+)
+PROFILE_UPDATE_CANCELLED_TEXT = (
+    "✅ <b>Ma'lumot yangilash so'rovi bekor qilindi.</b>\n\n"
+    "Botdan odatdagidek foydalanishingiz mumkin."
+)
+
+
+def _update_item(r):
+    done = r.get("state") == "done"
+    return {
+        "user_id": r["user_id"], "full_name": r.get("full_name"), "position": r.get("position"),
+        "phone": r.get("phone"), "branch_id": r.get("branch_id"), "branch": r.get("branch_name"),
+        "role": r.get("role"), "role_label": ROLE_LABELS.get(r.get("role"), r.get("role")),
+        "state": r.get("state"), "requested_at": r.get("update_requested_at"),
+        "updated_at": r.get("updated_by_self_at") if done else None,
+        "reminded_at": r.get("update_reminded_at"), "remind_count": r.get("remind_count") or 0,
+    }
+
+
+async def profile_update_tracker(user, state="waiting", branch_id=None, search=None):
+    """Kampaniya kuzatuvi (HR va admin): umumiy foiz, filiallar kesimi va ro'yxat
+    (ism-familiya, filial, lavozim, qachon so'ralgan / yangilagan / eslatilgan)."""
+    check_staff(user)
+    if state not in UPDATE_STATES:
+        raise ActionError("invalid", "Noma'lum holat.")
+    rows = await q.profile_update_tracker(state=None if state == "all" else state,
+                                          branch_id=branch_id or None, search=search)
+    stats = await q.profile_update_branch_stats()
+    branches = []
+    for b in await q.list_branches():
+        done, waiting = stats.get(b["id"], (0, 0))
+        if done + waiting:
+            branches.append({"id": b["id"], "name": b["name"], "done": done,
+                             "waiting": waiting, "total": done + waiting})
+    if 0 in stats and sum(stats[0]):
+        done, waiting = stats[0]
+        branches.append({"id": 0, "name": None, "done": done, "waiting": waiting,
+                         "total": done + waiting})
+    done = sum(d for d, _ in stats.values())
+    waiting = sum(w for _, w in stats.values())
+    total = done + waiting
+    return {
+        "summary": {"done": done, "waiting": waiting, "total": total,
+                    "percent": round(done * 100 / total) if total else 0},
+        "branches": branches,
+        "items": [_update_item(r) for r in rows],
+    }
+
+
+async def remind_profile_update(user, actor_tg, user_id=None, branch_id=None):
+    """⏰ Hali yangilamaganlarga eslatma: bitta xodim, bitta filial yoki hammasi.
+    Belgilab qo'yadi va [(user_id, tg_id, ism)] + qamrov nomini qaytaradi —
+    xabarlar `send_profile_reminders` bilan yuboriladi."""
+    check_staff(user)
+    if user_id:
+        ids, label = [user_id], None
+    else:
+        rows = await q.profile_update_tracker(state="waiting", branch_id=branch_id or None,
+                                              limit=100000)
+        ids = [r["user_id"] for r in rows]
+        branch = await q.get_branch(branch_id) if branch_id else None
+        label = f"🏢 {branch['name']}" if branch else "👥 Barcha kutilayotganlar"
+    targets = await q.mark_profile_update_reminded(ids)
+    if not targets:
+        if not user_id:
+            raise ActionError("handled", "Eslatma yuboradigan xodim yo'q — hammasi yangilagan "
+                              f"yoki oxirgi {q.REMIND_COOLDOWN_MIN} daqiqada eslatilgan.")
+        p = await q.get_employee_profile(user_id)
+        if p and p.get("update_required"):
+            raise ActionError("locked", f"Bu xodimga yaqinda eslatma yuborilgan — "
+                              f"{q.REMIND_COOLDOWN_MIN} daqiqadan keyin qayta urinib ko'ring.")
+        raise ActionError("handled", "Bu xodim allaqachon yangilagan yoki so'rov bekor qilingan.")
+    label = label or f"👤 {targets[0][2] or ''}"
+    await q.add_log(actor_tg, _name(user), "malumot_yangilash_eslatma",
+                    f"{label} — {len(targets)} ta xodimga eslatma (ilova)")
+    return targets, label
+
+
+async def send_profile_reminders(bot, targets):
+    """Eslatmani har bir xodimga ismi bilan yuboradi (kichik pauza bilan)."""
+    sent = 0
+    for _uid, tg_id, name in targets:
+        if await safe_send(bot, tg_id, PROFILE_REMIND_TEXT.format(name=esc(name or "")),
+                           reply_markup=kb.profile_update_start_kb()):
+            sent += 1
+        if len(targets) > 1:
+            await asyncio.sleep(SEND_PAUSE)
+    return sent
+
+
+async def cancel_profile_update(user, actor_tg, uid):
+    """🚫 So'rovni bekor qilish (masalan, xodim ta'tilda) — xodim botdan yana
+    foydalana oladi. Atomik: allaqachon yangilagan bo'lsa — «handled»."""
+    check_staff(user)
+    if not await q.cancel_profile_update_if(uid):
+        raise ActionError("handled", "Bu xodim allaqachon yangilagan yoki so'rov bekor qilingan.")
+    p = await q.get_employee_profile(uid) or {}
+    await q.add_log(actor_tg, _name(user), "malumot_yangilash_bekor",
+                    f"{p.get('full_name') or uid} — so'rov bekor qilindi (ilova)")
+    return {"user_id": uid, "cancelled": True, "tg_id": p.get("tg_id")}
+
+
 # ================= 🛠 XODIM: ROL / MAQOM / FILIAL =================
 async def _target(user, uid):
     check_staff(user)

@@ -152,6 +152,17 @@ def miniapp_open_kb(label="📱 Ilovani ochish"):
     return b.as_markup()
 
 
+def miniapp_route_kb(label, route):
+    """Ilovaning aniq sahifasini ochuvchi tugma (?go=form/apply). URL yo'q bo'lsa — None."""
+    if not MINIAPP_URL:
+        return None
+    from aiogram.types import WebAppInfo
+    sep = "&" if "?" in MINIAPP_URL else "?"
+    b = InlineKeyboardBuilder()
+    b.button(text=label, web_app=WebAppInfo(url=f"{MINIAPP_URL}{sep}go={route}"))
+    return b.as_markup()
+
+
 # ---------------- ARIZA klaviaturalari ----------------
 CANCEL_BTN = "❌ Bekor qilish"          # kanonik (o'zbekcha) variant
 # Bekor qilish tugmasining barcha tildagi ko'rinishlari — filtrlar uchun

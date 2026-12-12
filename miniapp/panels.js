@@ -125,6 +125,25 @@
       updScope: "Kimdan so'raladi?", updAll: "👥 Barcha xodimlardan", updBranch: "🏢 Filial bo'yicha", updOne: "👤 Bitta xodimdan",
       updHr: "🧑‍💼 HR xodimlaridan", updQ: "{0} — {1} ta xodimdan ma'lumot yangilash so'ralsinmi? Ular yangilamaguncha botdan foydalana olmaydi.",
       updSent: "So'rov yuborilmoqda: {0} ta xodim ✅", updProgress: "Yangiladi: {0} · Kutilmoqda: {1}",
+      // 👁 Ma'lumot yangilash kuzatuvi (admin + HR)
+      tUpdTrack: "🔄 Ma'lumot yangilash", hUpdTrack: "Kim yangiladi, kim yo'q · eslatma yuborish",
+      updDone: "Yangiladi", updWaiting: "Kutilmoqda", updAllState: "Hammasi", updTotal: "Jami so'ralgan",
+      updRemind: "Eslatma", updRemindBtn: "⏰ Eslatma yuborish",
+      updBulkT: "{0} kishi hali yangilamadi", updBulkTBr: "{1}: {0} kishi hali yangilamadi",
+      updBulkH: "«Ma'lumotingizni yangilang va tasdiqlang» xabari boradi",
+      updRemindQ: "{0} ta xodimga eslatma yuborilsinmi? Ularga «ma'lumotlaringizni yangilang va tasdiqlang» xabari boradi.",
+      updReminded: "{0} ga eslatma yuborildi ✅", updRemindQueued: "Eslatma yuborilmoqda: {0} ta xodim ✅",
+      updRemindFailed: "Xabar yetib bormadi — xodim botni to'xtatgan bo'lishi mumkin ⚠️",
+      updCancel: "🚫 So'rovni bekor qilish", updCancelQ: "{0} uchun yangilash so'rovi bekor qilinsinmi? U botdan yana foydalana oladi.",
+      updCancelled: "So'rov bekor qilindi ✅", updProfile: "👤 Profil",
+      updRequested: "So'ralgan", updUpdatedAt: "Yangilagan", updRemindedAt: "Oxirgi eslatma", updTimes: "{0} ({1} marta)",
+      updNoneWaiting: "Hamma ma'lumotini yangiladi 🎉", updNoneWaitingH: "Kutilayotgan xodim qolmadi.",
+      updNoneDone: "Hali hech kim yangilamadi", updNoneDoneH: "Xodimlar yangilagach shu yerda ko'rinadi.",
+      updNoCampaign: "Hali so'rov yuborilmagan",
+      updNoCampaignH: "Xodimlardan ma'lumotlarini yangilash va tasdiqlashni so'rang — kim yangilagani shu yerda ko'rinadi.",
+      updByBranch: "Filiallar bo'yicha", updPeople: "Xodimlar", updAllBr: "Barcha filiallar",
+      updNewReq: "📨 Yangi so'rov yuborish", updNewReqH: "Tanlangan xodimlar ma'lumotini yangilamaguncha botning boshqa bo'limlari yopiq turadi.",
+      updShown: "Ko'rsatildi: {0} ta", updCooldown: "Har bir xodimga eslatma 30 daqiqada bir marta yuboriladi.",
       topHr: "⭐ Eng faol HR", pickEmployee: "Xodimni qidiring",
       // IT
       tReport: "📊 Hisobot", tNames: "✏️ Ism o'zgarishlari", curPeriod: "Joriy davr", prevPeriod: "O'tgan davr",
@@ -148,7 +167,7 @@
       hSalary: "Qo'lga tegadigan oylik hisobi", hAdvance: "Avans oluvchilar ro'yxati", hReports: "Excel hisobotlar",
       hStats: "Umumiy raqamlar", hBranches: "Filiallar va reyting", hStaffView: "Xodimlarni ko'rish",
       hFines: "Jarimalar (faqat ko'rish)", hFine: "Xodimga jarima yozish", hAdmBranches: "Dam olish hisobotiga kiritish",
-      hUpdate: "Xodimlardan ma'lumot so'rash", hReport: "Kadrlar harakati (14 → 14)",
+      hUpdate: "Kim yangiladi, kim yo'q · eslatma", hReport: "Kadrlar harakati (14 → 14)",
       hItStaff: "Ism va filialni o'zgartirish", hNames: "Ism o'zgarishlari tarixi",
       hNew: "Qabul qiling yoki boshlang", hActive: "Boshlangan ishlar", hDone: "Tugatilgan ishlar",
       hCancelled: "Bekor qilinganlar", thisMonth: "Shu oy",
@@ -275,6 +294,24 @@
       updScope: "У кого запросить?", updAll: "👥 У всех сотрудников", updBranch: "🏢 По филиалу", updOne: "👤 У одного сотрудника",
       updHr: "🧑‍💼 У сотрудников HR", updQ: "{0} — запросить обновление данных у {1} сотрудников? До обновления бот будет им недоступен.",
       updSent: "Запрос отправляется: {0} сотрудников ✅", updProgress: "Обновили: {0} · Ожидается: {1}",
+      tUpdTrack: "🔄 Обновление данных", hUpdTrack: "Кто обновил, кто нет · напоминание",
+      updDone: "Обновили", updWaiting: "Ожидается", updAllState: "Все", updTotal: "Всего запрошено",
+      updRemind: "Напомнить", updRemindBtn: "⏰ Напомнить",
+      updBulkT: "{0} чел. ещё не обновили", updBulkTBr: "{1}: {0} чел. ещё не обновили",
+      updBulkH: "Придёт сообщение «обновите и подтвердите данные»",
+      updRemindQ: "Отправить напоминание {0} сотрудникам? Им придёт сообщение «обновите и подтвердите данные».",
+      updReminded: "Напоминание отправлено: {0} ✅", updRemindQueued: "Напоминание отправляется: {0} сотрудников ✅",
+      updRemindFailed: "Сообщение не доставлено — возможно, сотрудник остановил бота ⚠️",
+      updCancel: "🚫 Отменить запрос", updCancelQ: "Отменить запрос обновления для {0}? Он снова сможет пользоваться ботом.",
+      updCancelled: "Запрос отменён ✅", updProfile: "👤 Профиль",
+      updRequested: "Запрошено", updUpdatedAt: "Обновил", updRemindedAt: "Последнее напоминание", updTimes: "{0} ({1} раз)",
+      updNoneWaiting: "Все обновили данные 🎉", updNoneWaitingH: "Ожидающих сотрудников нет.",
+      updNoneDone: "Пока никто не обновил", updNoneDoneH: "Обновившие сотрудники появятся здесь.",
+      updNoCampaign: "Запрос ещё не отправлялся",
+      updNoCampaignH: "Попросите сотрудников обновить и подтвердить данные — здесь будет видно, кто обновил.",
+      updByBranch: "По филиалам", updPeople: "Сотрудники", updAllBr: "Все филиалы",
+      updNewReq: "📨 Отправить новый запрос", updNewReqH: "Пока сотрудник не обновит данные, остальные разделы бота для него закрыты.",
+      updShown: "Показано: {0}", updCooldown: "Напоминание одному сотруднику — не чаще раза в 30 минут.",
       topHr: "⭐ Самые активные HR", pickEmployee: "Найдите сотрудника",
       tReport: "📊 Отчёт", tNames: "✏️ Смена имён", curPeriod: "Текущий период", prevPeriod: "Прошлый период",
       hired: "🟢 Принято", left: "🔴 Уволилось", transferred: "🔄 Сменили филиал", nameChanged: "✏️ Смена имени",
@@ -295,7 +332,7 @@
       hSalary: "Расчёт зарплаты к выплате", hAdvance: "Список получающих аванс", hReports: "Отчёты Excel",
       hStats: "Общие цифры", hBranches: "Филиалы и рейтинг", hStaffView: "Просмотр сотрудников",
       hFines: "Штрафы (только просмотр)", hFine: "Оштрафовать сотрудника", hAdmBranches: "Включение в отчёт выходных",
-      hUpdate: "Запросить обновление данных", hReport: "Движение кадров (14 → 14)",
+      hUpdate: "Кто обновил, кто нет · напоминание", hReport: "Движение кадров (14 → 14)",
       hItStaff: "Смена имени и филиала", hNames: "История смены имён",
       hNew: "Примите или начните", hActive: "Начатые работы", hDone: "Завершённые работы",
       hCancelled: "Отменённые", thisMonth: "Этот месяц",
@@ -347,6 +384,9 @@
           employee: "👷 Сотрудник", candidate: "🧑 Кандидат" },
   };
   const roleName = (r) => ((ROLES[G().lang()] || ROLES.uz)[r] || r || "—");
+  /** 🤖 AI bo'limlari (ai.js) — yuklanmagan bo'lsa ham panel ishlayveradi. */
+  const AI = () => window.GFAI || null;
+  const AT = (key, ...a) => (AI() ? AI().A(key, ...a) : key);
 
   /** Panel ikki darajali: bo'lim tanlanmagan bo'lsa — plitkali MENYU chiziladi va null
    *  qaytadi; tanlangan bo'lsa — ichki sahifa sarlavhasi (‹ menyuga) va kontent qutisi.
@@ -470,7 +510,7 @@
       h("span", { class: "ico", "aria-hidden": "true" }, "👤"),
       h("span", { class: "body" }, h("div", { class: "title" }, e.full_name || "—"),
         h("div", { class: "meta" }, join(e.position, e.branch || T("noBranch"), e.emp_status !== "regular" ? e.emp_status_label : null))),
-      h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+      G().chev());
   }
   function empList(box, list, onClick) {
     if (!list.length) return add(box, emptyEl(T("nothingFound")));
@@ -706,12 +746,15 @@
       ["mreq", T("tMgrReq"), c.manager_requests, T("hMgrReq")], ["apps", T("tApps"), c.apps_new, T("hApps")],
       ["probation", T("tProb"), c.prob_awaiting, T("hProb")], ["staff", T("tStaff"), 0, T("hStaff"), c.employees],
       ["dismissed", T("tDismissed"), 0, T("hDismissed")], ["broadcast", T("tBroadcast"), 0, T("hBroadcast")],
-    ], tab, { summary: kpis([[T("kAppsToday"), c.apps_today, "#/hr/apps"],
+      ["update", T("tUpdTrack"), 0, T("hUpdTrack")],
+      AI() ? ["pool", AT("tPool"), 0, AT("hPool")] : null,
+    ].filter(Boolean), tab, { summary: kpis([[T("kAppsToday"), c.apps_today, "#/hr/apps"],
       [T("kProbActive"), c.prob_active, "#/hr/probation"], [T("kEmployees"), c.employees, "#/hr/staff"]], "three") });
     HR.home = null;   // keyingi ochilishda yangi raqamlar
     if (!box) return;
     const views = { regs: hrRegs, requests: hrRequests, mreq: hrMgrReqs, apps: hrApps, probation: hrProbation,
-                    staff: hrStaff, dismissed: hrDismissed, broadcast: hrBroadcast };
+                    staff: hrStaff, dismissed: hrDismissed, broadcast: hrBroadcast,
+                    update: (b) => updTracker(b, "/hr"), pool: (b) => AI().pool(b, parts[1]) };
     await view(box, () => views[tab](box, home));
   };
 
@@ -870,16 +913,23 @@
 
   async function hrApps(box) {
     const status = STATE.appStatus || "new";
-    const list = await api("GET", `/hr/applications${qs({ status })}`);
+    const order = STATE.appOrder || "new";
+    const list = await api("GET", `/hr/applications${qs({ status, sort: order === "new" ? null : "score",
+                                                         ai: order === "strong" ? "strong" : null })}`);
+    const again = () => view(box, () => hrApps(box));
+    const hasAi = !!AI() && list.some((a) => a.ai_status);
     fill(box, subTabs([["new", T("appsNew")], ["interview", T("appsInterview")], ["waiting", T("appsWaiting")],
-      ["accepted", T("appsAccepted")], ["rejected", T("appsRejected")]], status, (k) => { STATE.appStatus = k; view(box, () => hrApps(box)); }));
+      ["accepted", T("appsAccepted")], ["rejected", T("appsRejected")]], status, (k) => { STATE.appStatus = k; again(); }),
+      hasAi || order !== "new" ? h("div", { class: "order-row" }, G().chips([["new", AT("sortNew")], ["score", AT("sortScore")],
+        ["strong", AT("sortStrong")]], order, (k) => { STATE.appOrder = k; again(); })) : null);
     if (!list.length) return add(box, emptyEl());
     add(box, h("div", { class: "list" }, ...list.map((a) => h("button", { class: "row", type: "button",
       onclick: () => G().go(`#/hr/app/${a.id}`) },
       h("span", { class: "ico", "aria-hidden": "true" }, "📄"),
       h("span", { class: "body" }, h("div", { class: "title" }, `#${a.id} · ${a.full_name || "—"}`),
         h("div", { class: "meta" }, join(a.position, a.branch, dt(a.created_at)))),
-      h("span", { class: "chev", "aria-hidden": "true" }, "›")))));
+      AI() ? AI().scorePill(a) : null,
+      G().chev()))));
   }
 
   // ---------- 📄 Ariza sahifasi: nomzod kartasi + qaror paneli (botdagi barcha amallar) ----------
@@ -1152,7 +1202,7 @@
           toBotBtn(T("toBot"), `/hr/applications/${aid}/send-card`, T("toBotOk"))),
         a.has_tg ? msgForm : h("div", { class: "sec-hint", style: "margin-top:10px" }, T("noTg")));
 
-      fill(box, hero, banner || null, decide, ivSec, salSec, presSec, info, noteSec, tools);
+      fill(box, hero, banner || null, AI() ? AI().appCard(aid) : null, decide, ivSec, salSec, presSec, info, noteSec, tools);
     });
   }
 
@@ -1219,7 +1269,7 @@
   }
 
   async function hrEmployee(uid) {
-    const back = STATE.ret && STATE.ret.includes("staff") ? STATE.ret : "#/hr/staff";
+    const back = STATE.ret && /staff|update/.test(STATE.ret) ? STATE.ret : "#/hr/staff";
     const box = page(back, "👤");
     await view(box, async () => {
       const [p, opt] = await Promise.all([api("GET", `/hr/employees/${uid}`), api("GET", "/hr/employee-options")]);
@@ -1399,10 +1449,11 @@
       ["stats", T("tStats"), 0, T("hStats")], ["branches", T("tBranches"), 0, T("hBranches")],
       ["staff", T("tStaff"), 0, T("hStaffView")], ["fines", T("tFines"), 0, T("hFines")],
       ["fine", T("tFine"), 0, T("hFine")], ["reports", T("tReports"), 0, T("hReports")],
-    ], tab);
+      AI() ? ["ai", AT("tDirAi"), 0, AT("hDirAi")] : null,
+    ].filter(Boolean), tab);
     if (!box) return;
     const views = { stats: dirStats, branches: dirBranches, staff: dirStaff, fines: (b) => finesControl(b, "director", false),
-                    fine: dirFine, reports: (b) => reportsView(b, "director") };
+                    fine: dirFine, reports: (b) => reportsView(b, "director"), ai: (b) => AI().director(b, parts[1]) };
     await view(box, () => views[tab](box));
   };
 
@@ -1505,10 +1556,11 @@
     const box = shell("admin", "👑", [
       ["stats", T("tStats"), 0, T("hStats")], ["branches", T("tBranches"), 0, T("hAdmBranches")],
       ["update", T("tUpdate"), 0, T("hUpdate")], ["staff", T("tStaff"), 0, T("hStaff")],
-    ], tab);
+      AI() ? ["ai", AT("tAi"), 0, AT("hAi")] : null,
+    ].filter(Boolean), tab);
     if (!box) return;
     const views = { stats: admStats, branches: admBranches, update: admUpdate,
-                    staff: (b) => hrStaff(b, null, { ret: "#/admin/staff" }) };
+                    staff: (b) => hrStaff(b, null, { ret: "#/admin/staff" }), ai: (b) => AI().admin(b) };
     await view(box, () => views[tab](box));
   };
 
@@ -1520,7 +1572,10 @@
       [T("kUsers"), s.users], [T("kEmployees"), s.employees], [T("kBranches"), s.branches],
       [T("kVacancies"), `${s.vacancies.active} / ${s.vacancies.total}`], [T("kAppsTotal"), a.total],
       [T("kApps"), a.new, null, a.new ? "warn" : null], [T("kWeek"), a.week], [T("kAccepted"), a.accepted],
-    ]), notice(T("updProgress", s.profile_update.done, s.profile_update.waiting), true),
+    ]), h("h2", null, T("tUpdTrack")), kpis([
+      [T("updDone"), s.profile_update.done, "#/admin/update", "ok"],
+      [T("updWaiting"), s.profile_update.waiting, "#/admin/update", s.profile_update.waiting ? "warn" : null],
+    ]), h("h2", null, T("kUsers")),
     h("div", { class: "list" }, ...Object.entries(r).sort((x, y) => y[1] - x[1]).map(([role, n]) => h("div", { class: "row plain" },
       h("span", { class: "body" }, h("div", { class: "title" }, roleName(role))), h("span", { class: "num" }, String(n))))));
     if (s.top_hr.length) {
@@ -1541,7 +1596,180 @@
         b.in_dayoff_report ? T("inReport") : T("notInReport"))))));
   }
 
-  async function admUpdate(box) {
+  // ---------- 🔄 Ma'lumot yangilash kuzatuvi: kim yangiladi / kim yo'q + ⏰ eslatma ----------
+  // Admin («🔄 Ma'lumot yangilash») va HR («🔄 Ma'lumot yangilash») uchun bitta ekran:
+  // foiz halqasi, Kutilmoqda/Yangiladi/Hammasi segmenti, filial filtri, qidiruv,
+  // ommaviy va birma-bir eslatma, so'rovni bekor qilish, filiallar kesimi.
+  const UPD = { state: "waiting", branch: null, q: "", open: null };
+  const AV_COLORS = ["#ff9500", "#34c759", "#007aff", "#af52de", "#ff2d55", "#30b0c7", "#5856d6", "#a2845e",
+                     "#00c7be", "#ff3b30"];
+  /** Ism bo'yicha doimiy rang (bir odam har doim bir xil rangda). */
+  const avColor = (name) => {
+    let x = 0;
+    for (const ch of String(name || "")) x = (x * 31 + ch.codePointAt(0)) >>> 0;
+    return AV_COLORS[x % AV_COLORS.length];
+  };
+  /** Foiz halqasi (Apple Activity uslubi) — ochilganda to'lib boradi. */
+  function ring(percent) {
+    const NS = "http://www.w3.org/2000/svg";
+    const r = 42;
+    const c = 2 * Math.PI * r;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 96 96");
+    svg.setAttribute("aria-hidden", "true");
+    const circle = (cls) => {
+      const el = document.createElementNS(NS, "circle");
+      el.setAttribute("cx", "48"); el.setAttribute("cy", "48"); el.setAttribute("r", String(r));
+      el.setAttribute("class", cls);
+      return el;
+    };
+    const val = circle("val");
+    val.style.strokeDasharray = c.toFixed(2);
+    val.style.strokeDashoffset = c.toFixed(2);
+    if (!percent) val.style.opacity = "0";
+    svg.append(circle("track"), val);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      val.style.strokeDashoffset = (c * (1 - Math.min(100, percent) / 100)).toFixed(2);
+    }));
+    return h("div", { class: "ring", role: "img", "aria-label": `${percent}%` }, svg, h("b", null, `${percent}%`));
+  }
+  const updStat = (cls, label, n) => h("div", { class: "upd-stat" }, h("i", { class: "lg " + cls }),
+    h("span", null, label), h("b", null, String(n)));
+
+  function updPersonDetails(p, base, refresh, remind) {
+    const done = p.state === "done";
+    const actions = [];
+    if (!done) actions.push(h("button", { class: "btn secondary", type: "button",
+                                          onclick: (ev) => remind(ev.currentTarget) }, T("updRemindBtn")));
+    actions.push(h("button", { class: "btn secondary", type: "button",
+                               onclick: () => G().go(`#/hr/emp/${p.user_id}`) }, T("updProfile")));
+    if (!done) {
+      actions.push(act(T("updCancel"), "danger", () => api("POST", `${base}/profile-update/${p.user_id}/cancel`),
+        { confirm: T("updCancelQ", p.full_name || ""), ok: T("updCancelled"), after: refresh, refresh }));
+    }
+    return [kv([
+      [T("phone"), p.phone], [T("position"), p.position], [T("updRequested"), dt(p.requested_at)],
+      [T("updUpdatedAt"), done ? dt(p.updated_at) : null],
+      [T("updRemindedAt"), p.remind_count ? T("updTimes", dt(p.reminded_at), p.remind_count) : null],
+    ]), h("div", { class: "card-actions" }, ...actions)];
+  }
+
+  /** Xodim qatori: avatar · ism-familiya · filial/lavozim · holat · ⏰ (bosilsa — tafsilot). */
+  function updPersonRow(p, base, refresh, showPill) {
+    const done = p.state === "done";
+    const x = h("div", { class: "person-x", hidden: true });
+    const remind = async (btn) => {
+      btn.disabled = true;
+      try {
+        const res = await api("POST", `${base}/profile-update/remind`, { user_id: p.user_id });
+        if (res.delivered === false) G().toast(T("updRemindFailed"), true);
+        else G().toast(T("updReminded", p.full_name || ""));
+        await refresh();
+      } catch (e) {
+        G().toast(e.message || T("error"), true);
+        if (e.status === 409 || e.status === 404) await refresh();
+      } finally { btn.disabled = false; }
+    };
+    const bell = done ? null : h("button", { class: "icon-btn warn", type: "button", "aria-label": T("updRemind"),
+      title: T("updRemind"), onclick: (ev) => { ev.stopPropagation(); remind(ev.currentTarget); } }, G().icon("bell"));
+    const row = h("div", { class: "row person", role: "button", tabindex: "0", "aria-expanded": "false" },
+      h("span", { class: "av", style: `--av:${avColor(p.full_name)}`, "aria-hidden": "true" }, initials(p.full_name)),
+      h("span", { class: "body" }, h("div", { class: "title" }, p.full_name || "—"),
+        h("div", { class: "meta" }, join("🏢 " + (p.branch || T("noBranch")), p.position)),
+        done ? h("div", { class: "meta" }, "✅ " + dt(p.updated_at)) : null),
+      h("span", { class: "side" },
+        showPill ? h("span", { class: "state-pill " + p.state }, done ? T("updDone") : T("updWaiting")) : null, bell),
+      x);
+    const setOpen = (open) => {
+      if (open && !x.childNodes.length) fill(x, ...updPersonDetails(p, base, refresh, remind));
+      x.hidden = !open;
+      row.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    const toggle = () => {
+      const open = x.hidden;
+      setOpen(open);
+      UPD.open = open ? p.user_id : null;
+      G().haptic("light");
+    };
+    row.addEventListener("click", (ev) => { if (!x.contains(ev.target)) toggle(); });
+    row.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target === row) { ev.preventDefault(); toggle(); }
+    });
+    if (UPD.open === p.user_id) setOpen(true);
+    return row;
+  }
+
+  async function updTracker(box, base, opts = {}) {
+    const st = UPD;
+    const rerender = () => updTracker(box, base, opts).catch((e) => G().toast(e.message || T("error"), true));
+    const d = await api("GET", `${base}/profile-update/tracker${qs({ state: st.state, branch_id: st.branch, q: st.q })}`);
+    const s = d.summary;
+    fill(box);
+    if (!s.total) {
+      add(box, G().emptyState("🔄", T("updNoCampaign"), T("updNoCampaignH")));
+      if (opts.extra) { add(box, opts.extra); if (opts.extra.openForm) opts.extra.openForm(); }
+      return;
+    }
+    const brs = d.branches;
+    const curBr = st.branch ? brs.find((b) => b.id === st.branch) : null;
+    if (st.branch && !curBr) st.branch = null;
+    const waitingHere = curBr ? curBr.waiting : s.waiting;
+
+    add(box, h("div", { class: "upd-hero" }, ring(s.percent), h("div", { class: "upd-stats" },
+      updStat("ok", T("updDone"), s.done), updStat("warn", T("updWaiting"), s.waiting),
+      updStat("all", T("updTotal"), s.total))));
+    add(box, subTabs([["waiting", T("updWaiting"), s.waiting], ["done", T("updDone")], ["all", T("updAllState")]],
+      st.state, (k) => { st.state = k; st.open = null; G().haptic("light"); rerender(); }));
+    const named = brs.filter((b) => b.id);
+    if (named.length > 1) {
+      const chip = (id, label, n) => h("button", { class: "tab" + (st.branch === id ? " active" : ""), type: "button",
+        onclick: () => { st.branch = id; st.open = null; G().haptic("light"); rerender(); } },
+        label, n ? h("span", { class: "n" }, String(n)) : null);
+      add(box, h("div", { class: "tabs" }, chip(null, T("updAllBr")),
+        ...named.map((b) => chip(b.id, b.name, st.state === "done" ? 0 : b.waiting))));
+    }
+    add(box, searchBar(st.q, (v) => { st.q = v; st.open = null; rerender(); }));
+    if (waitingHere && st.state !== "done") {
+      add(box, h("div", { class: "bulk" }, h("span", { class: "ic", "aria-hidden": "true" }, G().icon("bell")),
+        h("div", { class: "tx" }, h("b", null, curBr ? T("updBulkTBr", waitingHere, curBr.name) : T("updBulkT", waitingHere)),
+          T("updBulkH")),
+        act(T("updRemind"), "", async () => {
+          if (!(await G().ask(T("updRemindQ", waitingHere)))) return SKIP;
+          return api("POST", `${base}/profile-update/remind`, curBr ? { branch_id: curBr.id } : {});
+        }, { ok: (res) => T("updRemindQueued", res.total), after: rerender, refresh: rerender })));
+    }
+
+    const items = d.items;
+    add(box, h("h2", null, `${T("updPeople")} · ${items.length}`));
+    if (!items.length) {
+      const allDone = st.state === "waiting" && !st.q;
+      add(box, G().emptyState(allDone ? "🎉" : "🔍",
+        st.q ? T("nothingFound") : allDone ? T("updNoneWaiting") : T("updNoneDone"),
+        st.q ? null : allDone ? T("updNoneWaitingH") : T("updNoneDoneH")));
+    } else {
+      add(box, h("div", { class: "list" }, ...items.map((p) => updPersonRow(p, base, rerender, st.state === "all"))));
+      if (st.state !== "done") add(box, h("div", { class: "list-foot" }, T("updCooldown")));
+    }
+
+    if (brs.length) {
+      add(box, h("h2", null, T("updByBranch")), h("div", { class: "list" }, ...brs.map((b) => {
+        const pct = b.total ? Math.round((b.done * 100) / b.total) : 0;
+        const on = !!b.id && st.branch === b.id;
+        return h("button", { class: "row br-row" + (on ? " on" : ""), type: "button", disabled: !b.id,
+          onclick: () => { st.branch = on ? null : b.id; st.open = null; rerender(); window.scrollTo({ top: 0, behavior: "smooth" }); } },
+          h("span", { class: "ico", "aria-hidden": "true" }, "🏢"),
+          h("span", { class: "body" }, h("div", { class: "title" }, b.name || T("noBranch")),
+            h("div", { class: "bar" }, h("i", { style: `width:${pct}%` })),
+            h("div", { class: "meta" }, h("span", null, `${T("updDone")}: ${b.done} / ${b.total}`),
+              b.waiting ? h("span", null, `${T("updWaiting")}: ${b.waiting}`) : null)),
+          h("span", { class: "pct" }, `${pct}%`));
+      })));
+    }
+    if (opts.extra) add(box, opts.extra);
+  }
+
+  /** Admin: «📨 Yangi so'rov yuborish» — ochiladigan forma (barcha / filial / bitta / HR). */
+  async function updNewRequest(onSent) {
     const info = await api("GET", "/admin/profile-update");
     const scopeSel = G().select([["all", `${T("updAll")} (${info.all})`], ["branch", T("updBranch")],
       ["one", T("updOne")], ["hr", `${T("updHr")} (${info.hr})`]], "all");
@@ -1556,13 +1784,23 @@
       try {
         const list = await api("GET", `/hr/employees${qs({ q: v })}`);
         fill(results);
-        empList(results, list, (e) => { picked = e; pickedLabel.textContent = `👤 ${e.full_name} · ${join(e.position, e.branch)}`; pickedLabel.hidden = false; fill(results); });
+        empList(results, list, (e) => {
+          picked = e;
+          pickedLabel.textContent = `👤 ${e.full_name} · ${join(e.position, e.branch)}`;
+          pickedLabel.hidden = false;
+          fill(results);
+        });
       } catch (e) { fill(results, notice(e.message)); }
     }), pickedLabel, results);
     const sync = () => { brWrap.hidden = scopeSel.value !== "branch"; empWrap.hidden = scopeSel.value !== "one"; };
     scopeSel.addEventListener("change", sync);
-    fill(box, notice(T("updProgress", info.done, info.waiting), true), G().labeled(T("updScope"), scopeSel), brWrap, empWrap,
-      h("div", { class: "stack" }, act("🔄 " + T("send"), "", async () => {
+    const form = h("div", { class: "sheet", hidden: true },
+      h("div", { class: "sheet-head" }, h("b", null, T("updNewReq")),
+        h("button", { class: "sheet-x", type: "button", "aria-label": T("cancel"), onclick: () => { form.hidden = true; } },
+          G().icon("x"))),
+      h("div", { class: "form-note" }, T("updNewReqH")),
+      G().labeled(T("updScope"), scopeSel), brWrap, empWrap,
+      h("div", { class: "stack" }, act("📨 " + T("send"), "", async () => {
         const scope = scopeSel.value;
         const body = { scope };
         let label = scopeSel.options[scopeSel.selectedIndex].text;
@@ -1576,12 +1814,24 @@
           if (!picked) throw new Error(T("pickEmployee"));
           body.user_id = picked.user_id; label = picked.full_name;
         }
-        if (!(await G().ask(T("updQ", label, count)))) return null;
-        const res = await api("POST", "/admin/profile-update", body);
-        G().toast(T("updSent", res.total));
-        return res;
-      })));
+        if (!(await G().ask(T("updQ", label, count)))) return SKIP;
+        return api("POST", "/admin/profile-update", body);
+      }, { ok: (res) => T("updSent", res.total), after: async () => { form.hidden = true; await onSent(); } })));
     sync();
+    const openBtn = h("button", { class: "btn secondary", type: "button", onclick: () => {
+      form.hidden = !form.hidden;
+      if (!form.hidden) setTimeout(() => form.scrollIntoView({ behavior: "smooth", block: "nearest" }), 30);
+    } }, T("updNewReq"));
+    const wrap = h("div", { style: "margin-top:22px" }, openBtn, form);
+    wrap.openForm = () => { form.hidden = false; };
+    return wrap;
+  }
+
+  async function admUpdate(box) {
+    let extra = null;
+    const reload = () => updTracker(box, "/admin", { extra });
+    extra = await updNewRequest(reload);
+    await reload();
   }
 
   // =====================================================================
@@ -1717,4 +1967,7 @@
     return card(`#${t.id}${t.urgent ? " · " + T("urgent") : ""}`, metas, actions,
       h("div", { class: "tags" }, h("span", { class: t.status === "assigned" ? "badge warn" : "badge" }, t.status_label)), ...extras);
   }
+
+  // ai.js (va boshqa modullar) uchun umumiy yordamchilar
+  P.ui = { T, qs, join, dt, view, fill, add, sec, badge, kpis, kv, card, act, notice, emptyEl, money, SKIP };
 })();

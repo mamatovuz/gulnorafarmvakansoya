@@ -27,6 +27,7 @@ from database.db import ROLE_ADMIN
 from services import admin_panel, director, finance, hiring, hr_panel, it_panel, tech_panel
 from services import manager as mgr
 from services.manager import ActionError
+from utils import safe_send
 
 router = APIRouter(prefix="/app", tags=["Mini App panels"])
 logger = logging.getLogger("hrbot.api.miniapp.panels")
@@ -269,9 +270,25 @@ async def hr_dismissed(q_: Optional[str] = Query(None, alias="q", max_length=100
     return ok(await hr_panel.dismissed(q_, branch_id))
 
 
-@router.get("/hr/applications", summary="HR: arizalar")
-async def hr_applications(status: str = "new", me=section("hr")):
-    return ok(await hr_panel.applications(status))
+@router.get("/hr/applications", summary="HR: arizalar (AI bali bilan; sort=score — ball bo'yicha)")
+async def hr_applications(status: str = "new", sort: Optional[str] = None,
+                          ai_filter: Optional[str] = Query(None, alias="ai"),
+                          me=section("hr")):
+    from database import ai_queries as aq
+    items = await hr_panel.applications(status)
+    amap = await aq.ai_map_for_apps([a["id"] for a in items])
+    for a in items:
+        m = amap.get(a["id"]) or {}
+        a["ai_score"] = m.get("score") if m.get("status") == "evaluated" else None
+        a["ai_verdict"] = m.get("verdict") if m.get("status") == "evaluated" else None
+        a["ai_status"] = m.get("status")
+    if ai_filter == "strong":
+        items = [a for a in items if a["ai_verdict"] == "strong"]
+    elif ai_filter == "scored":
+        items = [a for a in items if a["ai_score"] is not None]
+    if sort == "score":
+        items.sort(key=lambda a: (a["ai_score"] is None, -(a["ai_score"] or 0), -a["id"]))
+    return ok(items)
 
 
 @router.get("/hr/applications/{aid}", summary="HR: ariza tafsiloti + tayyor rad javoblari")
@@ -728,6 +745,75 @@ async def admin_profile_update(body: ProfileUpdateBody, background: BackgroundTa
     background.add_task(admin_panel.send_profile_update, _bot(), tg_ids, label, total,
                         me["tg"], me["user"].get("full_name"))
     return ok({"scope": body.scope, "label": label, "total": total})
+
+
+# ---------- 👁 Kim yangiladi / kim yo'q · ⏰ eslatma · 🚫 bekor (admin va HR) ----------
+class RemindBody(BaseModel):
+    user_id: Optional[int] = None
+    branch_id: Optional[int] = None
+
+
+async def _update_tracker(me, state, branch_id, q_text):
+    return ok(await _act(admin_panel.profile_update_tracker(me["user"], state, branch_id, q_text)))
+
+
+async def _update_remind(me, body, background):
+    # Bittaga — oddiy limit (birma-bir eslatish mumkin); ommaviy — qattiqroq limit
+    _write(me, "write" if body.user_id else "submit")
+    targets, label = await _act(admin_panel.remind_profile_update(
+        me["user"], me["tg"], user_id=body.user_id, branch_id=body.branch_id))
+    if body.user_id:
+        # Bitta xodim — darhol yuboriladi: yetib bordimi, javobda aytiladi
+        sent = await admin_panel.send_profile_reminders(_bot(), targets)
+        return ok({"label": label, "total": len(targets), "delivered": bool(sent), "queued": False})
+    background.add_task(admin_panel.send_profile_reminders, _bot(), targets)
+    return ok({"label": label, "total": len(targets), "queued": True})
+
+
+async def _update_cancel(me, uid):
+    _write(me)
+    res = await _act(admin_panel.cancel_profile_update(me["user"], me["tg"], uid))
+    if res.get("tg_id"):
+        await safe_send(_bot(), res["tg_id"], admin_panel.PROFILE_UPDATE_CANCELLED_TEXT)
+    return ok({"user_id": uid, "cancelled": True})
+
+
+@router.get("/admin/profile-update/tracker",
+            summary="Admin: kim yangiladi / kim yangilamadi (filial kesimi bilan)")
+async def admin_update_tracker(state: str = Query("waiting", max_length=10),
+                               branch_id: Optional[int] = None,
+                               q_text: Optional[str] = Query(None, alias="q", max_length=100),
+                               me=section("admin")):
+    return await _update_tracker(me, state, branch_id, q_text)
+
+
+@router.post("/admin/profile-update/remind",
+             summary="Admin: ⏰ yangilamaganlarga eslatma (bitta / filial / hammasi)")
+async def admin_update_remind(body: RemindBody, background: BackgroundTasks, me=section("admin")):
+    return await _update_remind(me, body, background)
+
+
+@router.post("/admin/profile-update/{uid}/cancel", summary="Admin: 🚫 yangilash so'rovini bekor qilish")
+async def admin_update_cancel(uid: int, me=section("admin")):
+    return await _update_cancel(me, uid)
+
+
+@router.get("/hr/profile-update/tracker", summary="HR: kim yangiladi / kim yangilamadi")
+async def hr_update_tracker(state: str = Query("waiting", max_length=10),
+                            branch_id: Optional[int] = None,
+                            q_text: Optional[str] = Query(None, alias="q", max_length=100),
+                            me=section("hr")):
+    return await _update_tracker(me, state, branch_id, q_text)
+
+
+@router.post("/hr/profile-update/remind", summary="HR: ⏰ yangilamaganlarga eslatma")
+async def hr_update_remind(body: RemindBody, background: BackgroundTasks, me=section("hr")):
+    return await _update_remind(me, body, background)
+
+
+@router.post("/hr/profile-update/{uid}/cancel", summary="HR: 🚫 yangilash so'rovini bekor qilish")
+async def hr_update_cancel(uid: int, me=section("hr")):
+    return await _update_cancel(me, uid)
 
 
 # =====================================================================

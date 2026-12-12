@@ -33,7 +33,7 @@ from services.reminders import (
     dayoff_reminder_loop,
     attendance_reminder_loop, salary_report_loop,
     tech_deadline_loop, tech_recurring_loop, monthly_reports_loop,
-    finance_loop,
+    finance_loop, ai_loop,
 )
 
 
@@ -220,6 +220,7 @@ async def main():
     tech_recurring_task = asyncio.create_task(tech_recurring_loop(bot))
     monthly_reports_task = asyncio.create_task(monthly_reports_loop(bot))
     finance_task = asyncio.create_task(finance_loop(bot))
+    ai_task = asyncio.create_task(ai_loop(bot))
     try:
         await dp.start_polling(bot)
     finally:
@@ -227,7 +228,7 @@ async def main():
                      it_report_task, dayoff_prompt_task, dayoff_report_task,
                      dayoff_reminder_task, attendance_reminder_task,
                      salary_report_task, tech_deadline_task, tech_recurring_task,
-                     monthly_reports_task, finance_task):
+                     monthly_reports_task, finance_task, ai_task):
             task.cancel()
             try:
                 await task

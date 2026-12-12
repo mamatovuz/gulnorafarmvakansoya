@@ -1415,7 +1415,8 @@ async def request_profile_update_all(branch_id=None, user_id=None, role=None):
             await db.execute(
                 f"""UPDATE employee_profiles
                     SET update_required=1,
-                        update_requested_at=datetime('now','+5 hours')
+                        update_requested_at=datetime('now','+5 hours'),
+                        update_reminded_at=NULL, update_remind_count=0
                     WHERE user_id IN ({uid_ph})""",
                 uids,
             )
@@ -1463,13 +1464,132 @@ async def profile_update_progress():
     db = await _conn()
     try:
         cur = await db.execute(
-            """SELECT SUM(CASE WHEN update_required=1 THEN 1 ELSE 0 END) AS waiting,
-                      SUM(CASE WHEN update_required=0 AND updated_by_self_at IS NOT NULL
-                               THEN 1 ELSE 0 END) AS done
-               FROM employee_profiles"""
+            # Kuzatuv (profile_update_tracker) bilan bir xil ta'rif — raqamlar mos tushadi
+            f"""SELECT SUM(CASE WHEN ({_UPD_STATE_SQL})='waiting' THEN 1 ELSE 0 END) AS waiting,
+                       SUM(CASE WHEN ({_UPD_STATE_SQL})='done' THEN 1 ELSE 0 END) AS done
+                FROM employee_profiles ep
+                WHERE ep.update_requested_at IS NOT NULL OR ep.update_required=1"""
         )
         row = dict(await cur.fetchone())
         return row.get("done") or 0, row.get("waiting") or 0
+    finally:
+        await db.close()
+
+
+# Kampaniya holati: so'rov yuborilganlar ichida — kutilmoqda / yangiladi.
+# «Yangiladi» = talab olib tashlangan VA o'zi so'rovdan keyin yangilagan.
+_UPD_STATE_SQL = """CASE WHEN ep.update_required=1 THEN 'waiting'
+                         WHEN ep.updated_by_self_at IS NOT NULL
+                              AND ep.updated_by_self_at >= ep.update_requested_at THEN 'done'
+                         ELSE 'other' END"""
+
+
+async def profile_update_tracker(state=None, branch_id=None, search=None, limit=500):
+    """«🔄 Ma'lumot yangilash» kuzatuvi: kimdan so'ralgan, kim yangiladi, kim yo'q.
+    state: waiting / done / None (ikkalasi). Ism, telefon, lavozim bo'yicha qidiradi."""
+    where = ["ep.update_requested_at IS NOT NULL", f"({_UPD_STATE_SQL}) IN ('waiting','done')"]
+    params = []
+    if state in ("waiting", "done"):
+        where.append(f"({_UPD_STATE_SQL})=?")
+        params.append(state)
+    if branch_id:
+        where.append("ep.branch_id=?")
+        params.append(branch_id)
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"""SELECT ep.user_id, u.full_name, ep.position, u.phone, ep.branch_id,
+                       b.name AS branch_name,
+                       u.role, u.tg_id, ep.update_requested_at, ep.updated_by_self_at,
+                       ep.update_reminded_at, COALESCE(ep.update_remind_count,0) AS remind_count,
+                       {_UPD_STATE_SQL} AS state
+                FROM employee_profiles ep
+                JOIN users u ON u.id=ep.user_id
+                LEFT JOIN branches b ON b.id=ep.branch_id
+                WHERE {' AND '.join(where)}
+                ORDER BY CASE WHEN ep.update_required=1 THEN 0 ELSE 1 END,
+                         b.name, u.full_name""",
+            params,
+        )
+        rows = [dict(r) for r in await cur.fetchall()]
+    finally:
+        await db.close()
+    text = _py_lower((search or "").strip())
+    if text:
+        rows = [r for r in rows
+                if text in _py_lower(" ".join(str(r.get(k) or "") for k in
+                                            ("full_name", "phone", "position", "branch_name")))]
+    return rows[:limit]
+
+
+async def profile_update_branch_stats():
+    """Filiallar kesimida: {branch_id: (yangiladi, kutilmoqda)} (filialsiz — 0)."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"""SELECT COALESCE(ep.branch_id,0) AS bid,
+                       SUM(CASE WHEN ({_UPD_STATE_SQL})='done' THEN 1 ELSE 0 END) AS done,
+                       SUM(CASE WHEN ({_UPD_STATE_SQL})='waiting' THEN 1 ELSE 0 END) AS waiting
+                FROM employee_profiles ep
+                WHERE ep.update_requested_at IS NOT NULL
+                GROUP BY COALESCE(ep.branch_id,0)"""
+        )
+        return {r["bid"]: (r["done"] or 0, r["waiting"] or 0) for r in await cur.fetchall()}
+    finally:
+        await db.close()
+
+
+REMIND_COOLDOWN_MIN = 30   # bitta xodimga eslatmalar orasidagi eng kam vaqt (spam bo'lmasin)
+
+
+async def mark_profile_update_reminded(user_ids, cooldown_min=REMIND_COOLDOWN_MIN):
+    """Eslatma yuborilganlarni belgilaydi — faqat hali yangilamagan va oxirgi
+    `cooldown_min` daqiqada eslatilmaganlar. [(user_id, tg_id, full_name)]
+    qaytaradi — shu ro'yxatga xabar yuboriladi."""
+    ids = [int(x) for x in user_ids or [] if x]
+    if not ids:
+        return []
+    ph = ",".join("?" for _ in ids)
+    fresh = (f"(ep.update_reminded_at IS NULL OR ep.update_reminded_at <= "
+             f"datetime('now','+5 hours','-{int(cooldown_min)} minutes'))")
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"""SELECT ep.user_id, u.tg_id, u.full_name
+                FROM employee_profiles ep JOIN users u ON u.id=ep.user_id
+                WHERE ep.update_required=1 AND {fresh} AND ep.user_id IN ({ph})""",
+            ids,
+        )
+        rows = [(r["user_id"], r["tg_id"], r["full_name"]) for r in await cur.fetchall()]
+        if rows:
+            ph2 = ",".join("?" for _ in rows)
+            await db.execute(
+                f"""UPDATE employee_profiles
+                    SET update_reminded_at=datetime('now','+5 hours'),
+                        update_remind_count=COALESCE(update_remind_count,0)+1
+                    WHERE update_required=1 AND user_id IN ({ph2})""",
+                [r[0] for r in rows],
+            )
+            await db.commit()
+        return rows
+    finally:
+        await db.close()
+
+
+async def cancel_profile_update_if(user_id):
+    """So'rovni bekor qiladi (masalan, xodim ta'tilda) — faqat hali kutilayotgan
+    bo'lsa. Atomik: True — bekor qilindi, False — allaqachon yangilagan/yo'q."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """UPDATE employee_profiles
+               SET update_required=0, update_requested_at=NULL,
+                   update_reminded_at=NULL, update_remind_count=0
+               WHERE user_id=? AND update_required=1""",
+            (user_id,),
+        )
+        await db.commit()
+        return cur.rowcount > 0
     finally:
         await db.close()
 
@@ -4647,7 +4767,10 @@ async def set_probation_status(pid, status):
 
 
 async def branch_manager_tg_ids(branch_id):
-    """Filial rahbarlarining tg_id lari (users.branch_id yoki profil bo'yicha)."""
+    """Filial rahbarlarining tg_id lari (users.branch_id yoki profil bo'yicha).
+    Filialga biriktirilgan ADMIN ham shu filial rahbari hisoblanadi (admin +
+    «🏢 Filial rahbari panel») — kunlik dam olish so'rovi va boshqa rahbar
+    xabarlari unga ham boradi (avval faqat role=manager ga borardi)."""
     if not branch_id:
         return []
     db = await _conn()
@@ -4656,8 +4779,9 @@ async def branch_manager_tg_ids(branch_id):
             """SELECT DISTINCT u.tg_id
                FROM users u
                LEFT JOIN employee_profiles ep ON ep.user_id=u.id
-               WHERE u.role=? AND (u.branch_id=? OR ep.branch_id=?)""",
-            (ROLE_MANAGER, branch_id, branch_id),
+               WHERE u.role IN (?,?) AND u.tg_id IS NOT NULL
+                 AND (u.branch_id=? OR ep.branch_id=?)""",
+            (ROLE_MANAGER, ROLE_ADMIN, branch_id, branch_id),
         )
         return [r["tg_id"] for r in await cur.fetchall()]
     finally:
@@ -4786,6 +4910,81 @@ async def agree_salary_if(aid):
         row = await cur.fetchone()
         await db.commit()
         return row["offered_salary"] if row else None
+    finally:
+        await db.close()
+
+
+async def agree_salary_by_candidate_if(aid):
+    """Nomzod HR taklif qilgan summaga rozi bo'ladi — faqat navbat nomzodda bo'lsa
+    (pending + taklif HR dan). Atomik: bot va ilovada bir vaqtda bosilsa ham bir marta.
+    Kelishilgan summa yoki None."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE applications SET salary_status='agreed' WHERE id=? "
+            "AND salary_status='pending' AND COALESCE(salary_offer_by,'hr')='hr'",
+            (aid,),
+        )
+        if cur.rowcount <= 0:
+            await db.rollback()
+            return None
+        cur = await db.execute("SELECT offered_salary FROM applications WHERE id=?", (aid,))
+        row = await cur.fetchone()
+        await db.commit()
+        return row["offered_salary"] if row else None
+    finally:
+        await db.close()
+
+
+async def counter_salary_by_candidate_if(aid, amount):
+    """Nomzodning qarshi taklifi — faqat navbat nomzodda bo'lsa. True/False."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE applications SET offered_salary=?, salary_offer_by='candidate', "
+            "salary_status='pending' WHERE id=? AND salary_status='pending' "
+            "AND COALESCE(salary_offer_by,'hr')='hr'",
+            (amount, aid),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def candidate_pending_counts(user_id):
+    """Nomzod javobini kutayotganlar: suhbat taklifi (javobsiz) va HR oylik taklifi."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT COUNT(*) FROM interviews i JOIN applications a ON a.id=i.application_id
+               WHERE a.user_id=? AND i.status='pending' AND i.attendance IS NULL
+                 AND a.status NOT IN ('accepted','rejected')
+                 AND i.id=(SELECT MAX(id) FROM interviews WHERE application_id=a.id)""",
+            (user_id,))
+        interviews = (await cur.fetchone())[0]
+        cur = await db.execute(
+            "SELECT COUNT(*) FROM applications WHERE user_id=? AND salary_status='pending' "
+            "AND COALESCE(salary_offer_by,'hr')='hr'", (user_id,))
+        salary = (await cur.fetchone())[0]
+        return {"interviews": interviews or 0, "salary": salary or 0}
+    finally:
+        await db.close()
+
+
+async def respond_interview_if(iid, status):
+    """Nomzod javobi (confirmed / reschedule). Fikrini o'zgartirishi mumkin (avval
+    «boshqa vaqt», keyin «kelaman»), lekin bir xil javob ikki marta yozilmaydi va suhbat
+    o'tgach (keldi/kelmadi belgilangach) o'zgarmaydi. Atomik. True/False."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE interviews SET status=? WHERE id=? AND COALESCE(status,'pending')<>? "
+            "AND attendance IS NULL",
+            (status, iid, status),
+        )
+        await db.commit()
+        return cur.rowcount > 0
     finally:
         await db.close()
 

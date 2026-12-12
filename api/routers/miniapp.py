@@ -138,6 +138,16 @@ async def _draft_summary(uid, form):
     return {"done": done, "total": total}
 
 
+async def _interview_brief(tg):
+    """Bosh sahifa uchun: nomzodning so'nggi AI suhbati (bo'lsa)."""
+    from database import ai_queries as aq
+    iv = await aq.latest_for_tg(tg)
+    if not iv:
+        return None
+    return {"id": iv["id"], "status": iv["status"],
+            "open": iv["status"] in ("invited", "active")}
+
+
 @router.get("/me", summary="Foydalanuvchi, roli va mavjud bo'limlar")
 async def me_info(me=Depends(current_user)):
     user = me["user"]
@@ -163,6 +173,7 @@ async def me_info(me=Depends(current_user)):
         "position": (profile or {}).get("position"),
         "needs_update": needs_update,
         "has_applied": await q.count_applications(user["id"]) > 0,
+        "interview": await _interview_brief(me["tg"]),
         "sections": sections,
         "drafts": {f: await _draft_summary(user["id"], f) for f in forms.FORMS},
     })
@@ -415,6 +426,11 @@ async def form_submit(form: str, me=Depends(current_user)):
                 "HR bo'limi ko'rib chiqib, siz bilan bog'lanadi.",
                 reply_markup=kb.main_menu(user["role"], has_applied=True),
             )
+            # 🤖 HR bo'limi savollari (AI yoqilgan bo'lsa) — tasdiq xabaridan keyin
+            from services import ai_interview
+            iid = await ai_interview.maybe_invite(bot, result["id"])
+            if iid:
+                result["interview_id"] = iid
         elif form == forms.STAFF_UPDATE:
             await submit_svc.notify_staff_update(bot, result["id"], old_profile or {})
             await safe_send(bot, tg, "✅ <b>Ma'lumotlaringiz yangilandi. Rahmat!</b>",
@@ -760,7 +776,8 @@ async def badges(me=Depends(current_user)):
         items = [{"key": k, "count": int(n or 0), "href": h} for k, n, h in items if n]
         out[name] = {"total": sum(i["count"] for i in items), "items": items}
 
-    if role == ROLE_MANAGER:
+    # Filialga biriktirilgan admin ham shu filial rahbari (kunlik reja tasdig'i va h.k.)
+    if role == ROLE_MANAGER or role == ROLE_ADMIN:
         bid = await mgr.manager_branch_id(user)
         if bid:
             c = await q.branch_dashboard_counts(bid)
@@ -772,9 +789,21 @@ async def badges(me=Depends(current_user)):
                              ("dayoff", c.get("dayoff_requests"), "#/manager/requests"),
                              ("probation", c.get("probations"), "#/manager/requests"),
                              ("rate", to_rate, "#/manager/myreq")])
+    from database import ai_queries as aq
+    iv = await aq.open_for_tg(me["tg"])
+    mine = await q.candidate_pending_counts(user["id"])
+    if iv or mine["interviews"] or mine["salary"]:      # bo'sh bo'lim qaytarilmaydi
+        pack("me", [("interview", 1 if iv else 0, "#/interview"),
+                    ("my_interview", mine["interviews"], "#/my"),
+                    ("my_salary", mine["salary"], "#/my")])
     if role in PANEL_SECTIONS["hr"]:
         c = await q.hr_dashboard_counts()
-        pack("hr", [("staff_regs", c.get("staff_regs"), "#/hr/regs"),
+        strong = 0
+        if (await q.get_setting("ai_enabled", "0")) == "1":
+            strong = await aq.strong_waiting_count(
+                int(await q.get_setting("ai_strong_threshold", "80") or 80))
+        pack("hr", [("ai_strong", strong, "#/hr/apps"),
+                    ("staff_regs", c.get("staff_regs"), "#/hr/regs"),
                     ("hr_requests", (c.get("work_hours") or 0) + (c.get("transfers") or 0)
                      + (c.get("raises") or 0) + (c.get("dayoff") or 0), "#/hr/requests"),
                     ("manager_requests", c.get("manager_requests"), "#/hr/mreq"),
@@ -864,3 +893,59 @@ async def employee_dayoff(body: DayoffBody, me=Depends(current_user)):
     _rate_limit(me["tg"], "submit")
     return ok({"id": await _emp(emp_svc.submit_dayoff, get_bot(), me["user"],
                                 body.to_day, body.reason)})
+
+
+# ================= 📄 MENING ARIZALARIM (nomzod) · 🌐 TIL =================
+from services import candidate_actions as cand_svc  # noqa: E402
+
+
+@router.get("/my/applications", summary="📄 Mening arizalarim (holat, suhbat, oylik)")
+async def my_applications(me=Depends(current_user)):
+    return ok(await cand_svc.my_applications(me["user"]))
+
+
+@router.post("/my/interviews/{iid}/confirm", summary="✅ Suhbatga kelishni tasdiqlash")
+async def my_interview_confirm(iid: int, me=Depends(current_user)):
+    _rate_limit(me["tg"], "write")
+    return ok(await _emp(cand_svc.confirm_interview, get_bot(), me["user"], iid))
+
+
+@router.post("/my/interviews/{iid}/reschedule", summary="🔄 Boshqa vaqt taklif qilish")
+async def my_interview_reschedule(iid: int, body: TextBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "write")
+    return ok(await _emp(cand_svc.reschedule_interview, get_bot(), me["user"], iid,
+                         body.value))
+
+
+@router.post("/my/applications/{aid}/salary/agree", summary="✅ HR oylik taklifiga rozilik")
+async def my_salary_agree(aid: int, me=Depends(current_user)):
+    _rate_limit(me["tg"], "write")
+    return ok(await _emp(cand_svc.agree_salary, get_bot(), me["user"], aid))
+
+
+@router.post("/my/applications/{aid}/salary/counter", summary="✏️ O'z summamni taklif qilish")
+async def my_salary_counter(aid: int, body: TextBody, me=Depends(current_user)):
+    _rate_limit(me["tg"], "write")
+    return ok(await _emp(cand_svc.counter_salary, get_bot(), me["user"], aid, body.value))
+
+
+class LangBody(BaseModel):
+    lang: str = Field(..., max_length=5)
+
+
+@router.put("/me/lang", summary="🌐 Interfeys tili (bot menyusi ham yangilanadi)")
+async def me_lang(body: LangBody, me=Depends(current_user)):
+    from i18n import LANGS, t as tr
+    import keyboards as kb_mod
+    lang = (body.lang or "").strip().lower()
+    if lang not in LANGS:
+        raise ApiError(422, "invalid", "Noma'lum til.")
+    await q.set_user_lang(me["tg"], lang)
+    user = me["user"]
+    if lang != me["lang"]:
+        # Botdagi pastki menyu ham yangi tilda bo'lsin
+        has_applied = await q.count_applications(user["id"]) > 0
+        await safe_send(get_bot(), me["tg"], tr("lang.changed", lang),
+                        reply_markup=kb_mod.main_menu(user.get("role") or ROLE_CANDIDATE,
+                                                      has_applied, lang))
+    return ok({"lang": lang})

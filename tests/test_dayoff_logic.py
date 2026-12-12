@@ -212,3 +212,41 @@ def test_hr_status_list_shows_confirmed_and_pending(env):
 
     managers = run(env, module.branch_manager_tg_ids, 702)
     assert managers == [998000801]
+
+
+def test_admin_linked_to_branch_gets_daily_dayoff_prompt(env, monkeypatch):
+    """Admin + filial rahbari: 17:00 kunlik dam olish so'rovi unga ham boradi
+    (avval faqat role=manager ga borardi). Filialsiz admin — olmaydi."""
+    from datetime import datetime
+    from database import queries as q
+    from handlers import dayoff_plan as module
+    from services import reminders
+    from tests.test_hr_flows import FakeBot
+    for bid, name in ((711, "Admin filiali"), (712, "Oddiy filial")):
+        sql(env, "INSERT INTO branches (id,name) VALUES (?,?)", (bid, name))
+    for uid, tg, name, role, bid in (
+            (811, 998000811, "Admin Rahbar", "admin", 711),
+            (812, 998000812, "Admin Filialsiz", "admin", None),
+            (813, 998000813, "Oddiy Rahbar", "manager", 712),
+            (814, 998000814, "Xodim Bir", "pharmacist", 711),
+            (815, 998000815, "Xodim Ikki", "pharmacist", 712)):
+        sql(env, "INSERT INTO users (id,tg_id,full_name,role,branch_id) VALUES (?,?,?,?,?)",
+            (uid, tg, name, role, bid))
+    for uid, bid in ((814, 711), (815, 712)):
+        sql(env, "INSERT INTO employee_profiles (user_id,role,position,branch_id,rest_day) "
+                 "VALUES (?,?,?,?,?)", (uid, "pharmacist", "Farmatsevt", bid, "Yakshanba"))
+
+    assert run(env, q.branch_manager_tg_ids, 711) == [998000811]
+    assert [u["tg_id"] for u in run(env, module.branch_manager_users, 711)] == [998000811]
+    assert run(env, q.branch_manager_tg_ids, 712) == [998000813]
+
+    monkeypatch.setattr(reminders, "now_tk", lambda: datetime(2026, 12, 10, 17, 5))
+    bot = FakeBot()
+    env.portal.call(reminders._run_dayoff_prompt, bot)
+    got = {m["chat_id"] for m in bot.sent}
+    assert 998000811 in got and 998000813 in got
+    assert 998000812 not in got
+    # Admin rejani tasdiqlay oladi (o'z filiali)
+    plan = sql(env, "SELECT id, branch_id FROM dayoff_plans WHERE branch_id=711")[0]
+    admin = run(env, q.get_user, 998000811)
+    assert run(env, module._can_manage, admin, plan) is True
