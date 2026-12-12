@@ -10,8 +10,6 @@ Oqim:
   4. HR Excel ostidagi «Buxgalterga yuborish» tugmasini bossa — buxgalter
      paneliga uzatiladi va u yerda «Avans oluvchilar» tugmasida ko'rinadi.
 """
-import re
-
 from aiogram import Router, F, Bot
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
@@ -23,8 +21,9 @@ from database.db import (
 )
 from states import AdvanceForm, SettingsForm
 import keyboards as kb
+from services import advance as adv
 from services.export import build_advance_xlsx
-from utils import safe_send, now_tk
+from services.manager import ActionError
 
 router = Router()
 
@@ -33,18 +32,25 @@ EMPLOYEE_ROLES = (
 )
 
 
-def _period_now():
-    return now_tk().strftime("%Y-%m")
-
-
-async def _pay_date_str(period):
-    """period='YYYY-MM' + sozlamadagi to'lov kuni -> 'DD.MM.YYYY'."""
-    try:
-        day = int(await q.get_setting("avans_day", "15") or 15)
-    except (TypeError, ValueError):
-        day = 15
-    year, month = period.split("-")
-    return f"{day:02d}.{month}.{year}"
+# Umumiy yordamchilar va qoidalar — services/advance.py (Mini App ham shularni ishlatadi)
+_period_now = adv.period_now
+_pay_date_str = adv.pay_date_str
+_normalize_card = adv.normalize_card
+_card_type = adv.card_type
+_pretty_card = adv.pretty_card
+_fmt_sum = adv.fmt_sum
+_summasiz_mode = adv.summasiz_mode
+_parse_money_value = adv.parse_money_value
+_profile_salary = adv.profile_salary
+_normalize_amounts = adv.normalize_amounts
+_parse_amounts = adv.parse_amounts
+_advance_amounts = adv.advance_amounts
+_save_advance_amounts = adv.save_advance_amounts
+DEFAULT_ADVANCE_AMOUNTS = adv.DEFAULT_ADVANCE_AMOUNTS
+ADVANCE_AMOUNTS_SETTING = adv.AMOUNTS_SETTING
+ADVANCE_SUMMASIZ_SETTING = adv.SUMMASIZ_SETTING
+UZCARD_PREFIXES = adv.UZCARD_PREFIXES
+HUMO_PREFIXES = adv.HUMO_PREFIXES
 
 
 async def _is_hr(tg_id):
@@ -55,112 +61,6 @@ async def _is_hr(tg_id):
 async def _is_accountant(tg_id):
     u = await q.get_user(tg_id)
     return bool(u and u["role"] in (ROLE_ACCOUNTANT, ROLE_ADMIN))
-
-
-def _normalize_card(text):
-    """Karta raqamini tozalab, faqat raqamlarni qaytaradi ('' agar noto'g'ri).
-
-    Faqat 16 xonali O'zbekiston milliy kartalari (Uzcard / Humo) qabul qilinadi."""
-    digits = re.sub(r"\D", "", text or "")
-    if len(digits) == 16:
-        return digits
-    return ""
-
-
-# O'zbekiston milliy to'lov tizimlari. Ipak Yo'li Bank kartalari ham shu
-# tizimlarda (Uzcard — 8600, Humo — 9860) chiqariladi, shu sabab alohida
-# prefiks kerak emas — 8600/9860 barchasini qamrab oladi.
-UZCARD_PREFIXES = ("8600", "5614")
-HUMO_PREFIXES = ("9860",)
-
-
-def _card_type(digits):
-    """Karta turini aniqlaydi: 'Uzcard' / 'Humo', yoki '' — qo'llab-quvvatlanmaydi.
-
-    Faqat Uzcard va Humo (jumladan Ipak Yo'li Bank) kartalari qabul qilinadi;
-    Visa/Mastercard va boshqa xalqaro kartalar rad etiladi."""
-    if len(digits) != 16:
-        return ""
-    if digits.startswith(UZCARD_PREFIXES):
-        return "Uzcard"
-    if digits.startswith(HUMO_PREFIXES):
-        return "Humo"
-    return ""
-
-
-def _pretty_card(digits):
-    """16 xonali karta raqamini 4 tadan guruhlab ko'rsatadi."""
-    return " ".join(digits[i:i + 4] for i in range(0, len(digits), 4))
-
-
-def _fmt_sum(value):
-    """123456 -> '123 456' (minglar probel bilan)."""
-    return f"{int(value):,}".replace(",", " ")
-
-
-DEFAULT_ADVANCE_AMOUNTS = (1_320_000, 2_640_000, 3_520_000, 4_400_000)
-ADVANCE_AMOUNTS_SETTING = "avans_amounts"
-ADVANCE_SUMMASIZ_SETTING = "avans_summasiz"
-
-
-async def _summasiz_mode():
-    """True — summa so'ralmaydi (xodim faqat ro'yxatga qo'shiladi, karta bilan).
-
-    False — hozirgidek xodim avans miqdorini ham tanlaydi.
-    """
-    return str(await q.get_setting(ADVANCE_SUMMASIZ_SETTING, "1")) == "1"
-
-
-def _parse_money_value(text):
-    """Erkin matndagi summani butun songa (so'm) aylantiradi."""
-    return int(re.sub(r"\D", "", str(text) if text is not None else "") or 0)
-
-
-def _profile_salary(profile):
-    """Xodim profilidagi oylikni butun songa (so'm) aylantiradi (0 — noma'lum)."""
-    return _parse_money_value((profile or {}).get("monthly_salary"))
-
-
-def _normalize_amounts(amounts):
-    cleaned = []
-    seen = set()
-    for amount in amounts or []:
-        try:
-            value = int(re.sub(r"\D", "", str(amount)) or 0)
-        except (TypeError, ValueError):
-            continue
-        if value <= 0 or value in seen:
-            continue
-        seen.add(value)
-        cleaned.append(value)
-    return sorted(cleaned)
-
-
-def _parse_amounts(raw):
-    if not raw:
-        return []
-    text = str(raw).strip()
-    parts = re.split(r"[;\n]+", text)
-    if len(parts) == 1:
-        if re.fullmatch(r"\d{1,3}(?:,\d{3})+", text):
-            parts = [text]
-        else:
-            parts = re.split(r",+", text)
-    return _normalize_amounts(parts)
-
-
-async def _advance_amounts():
-    raw = await q.get_setting(ADVANCE_AMOUNTS_SETTING)
-    return _parse_amounts(raw) or list(DEFAULT_ADVANCE_AMOUNTS)
-
-
-async def _save_advance_amounts(amounts):
-    cleaned = _normalize_amounts(amounts)
-    await q.set_setting(
-        ADVANCE_AMOUNTS_SETTING,
-        ";".join(str(amount) for amount in cleaned),
-    )
-    return cleaned
 
 
 async def _ask_amount(message: Message, state: FSMContext):
@@ -214,6 +114,11 @@ async def advance_yes(call: CallbackQuery, state: FSMContext):
     if not profile:
         await call.answer("Bu funksiya faqat xodimlar uchun.", show_alert=True)
         return
+    try:
+        await adv._check_answerable(period)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
+        return
     await state.update_data(avns_period=period, avns_amount=None, avns_card=None)
     try:
         await call.message.edit_reply_markup(reply_markup=None)
@@ -229,12 +134,13 @@ async def advance_yes(call: CallbackQuery, state: FSMContext):
 @router.callback_query(F.data.startswith("avns_no:"))
 async def advance_no(call: CallbackQuery, state: FSMContext):
     period = call.data.split(":", 1)[1]
-    profile = await q.get_employee_profile_by_tg(call.from_user.id)
-    if profile:
-        await q.upsert_advance_request(
-            profile["user_id"], period,
-            profile.get("full_name"), None, "declined",
-        )
+    me = await q.get_user(call.from_user.id)
+    if me and await q.get_employee_profile(me["id"]):
+        try:
+            await adv.decline(me, period)
+        except ActionError as e:
+            await call.answer(e.message, show_alert=True)
+            return
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
@@ -391,28 +297,23 @@ async def advance_confirm(call: CallbackQuery, state: FSMContext):
     if not card:
         await call.answer("Karta raqami topilmadi, qaytadan urinib ko'ring.", show_alert=True)
         return
-    summasiz = await _summasiz_mode()
-    if not amount and not summasiz:
-        await call.answer("Avans miqdori topilmadi, qaytadan tanlang.", show_alert=True)
-        return
-    amount = int(amount) if amount else None
-    await state.clear()
     me = await q.get_user(call.from_user.id)
     if not me:
         await call.answer("Foydalanuvchi topilmadi.", show_alert=True)
         return
-    await q.upsert_advance_request(
-        me["id"], period, me.get("full_name"), card, "confirmed", amount=amount,
-    )
-    await q.add_log(
-        call.from_user.id, me.get("full_name"), "avans_soradi",
-        f"{period}" + (f" — {_fmt_sum(amount)} so'm" if amount else ""),
-    )
+    # «Boshqa» summa oylik bilan cheklangan — sozlangan ro'yxatda bo'lmasa shu yo'l
+    custom = bool(amount) and int(amount) not in await _advance_amounts()
+    try:
+        res = await adv.submit(me, amount, card, custom=custom, period=period)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
+        return
+    await state.clear()
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-    amount_line = f"💵 Miqdor: <b>{_fmt_sum(amount)} so'm</b>\n" if amount else ""
+    amount_line = f"💵 Miqdor: <b>{_fmt_sum(res['amount'])} so'm</b>\n" if res["amount"] else ""
     await call.message.answer(
         "✅ <b>So'rovingiz qabul qilindi!</b>\n"
         f"{amount_line}"
@@ -504,22 +405,12 @@ async def hr_advance_restart_confirm(call: CallbackQuery, bot: Bot):
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-    period = _period_now()
-    deleted = await q.reset_advance_period(period)
-    await q.set_setting(f"avans_prompt_sent:{period}", "0")
-    released_period = await q.get_setting("avans_released_period")
-    if released_period == period:
-        await q.set_setting("avans_released_period", "")
+    me = await q.get_user(call.from_user.id)
+    deleted, period = await adv.reset_period(me, call.from_user.id)
 
     from services.reminders import send_advance_prompt
 
     sent, total, _period = await send_advance_prompt(bot, period)
-    me = await q.get_user(call.from_user.id)
-    await q.add_log(
-        call.from_user.id, (me or {}).get("full_name"),
-        "avans_boshidan_yuborildi",
-        f"{period}: {deleted} ta eski yozuv o'chdi, {sent}/{total} yuborildi",
-    )
     await call.message.answer(
         "🔄 <b>Avans so'rovi boshidan yuborildi.</b>\n"
         "━━━━━━━━━━━━\n"
@@ -537,29 +428,12 @@ async def hr_advance_send(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     period = call.data.split(":", 1)[1]
-    cnt = await q.count_advances(period, "confirmed")
-    if not cnt:
-        await call.answer("Ro'yxat bo'sh.", show_alert=True)
-        return
-    await q.set_setting("avans_released_period", period)
     me = await q.get_user(call.from_user.id)
-    await q.add_log(
-        call.from_user.id, (me or {}).get("full_name"),
-        "avans_buxgalterga", f"{period}: {cnt} ta",
-    )
-    # Buxgalterlarga (va adminlarga) xabar
-    acc_ids = set(
-        await q.all_user_tg_ids(role=ROLE_ACCOUNTANT)
-    ) | set(await q.all_user_tg_ids(role=ROLE_ADMIN))
-    for tid in acc_ids:
-        await safe_send(
-            bot, tid,
-            "💵 <b>Yangi avans ro'yxati keldi!</b>\n"
-            f"📆 Davr: <b>{period}</b>\n"
-            f"👥 Jami: <b>{cnt}</b> nafar\n\n"
-            "Moliya bo'limi panelidagi «💵 Avans oluvchilar» tugmasi orqali "
-            "Excel faylni yuklab oling.",
-        )
+    try:
+        cnt = await adv.send_to_finance(bot, me, call.from_user.id, period)
+    except ActionError as e:
+        await call.answer(e.message, show_alert=True)
+        return
     try:
         await call.message.edit_reply_markup(reply_markup=None)
     except Exception:

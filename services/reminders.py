@@ -208,12 +208,14 @@ async def send_advance_prompt(bot: Bot, period=None, mark_sent=True):
     yes_label = (await q.get_setting("avans_yes_label", "") or "").strip() or None
     no_label = (await q.get_setting("avans_no_label", "") or "").strip() or None
     markup = kb.advance_yes_no_kb(period, yes_label, no_label)
+    # Bayroq yuborishdan OLDIN: birinchi xabarni olganlar darhol javob bera olsin
+    # (javob «so'rov ochiq» bo'lishini talab qiladi — services/advance.py)
+    if mark_sent:
+        await q.set_setting(f"avans_prompt_sent:{period}", "1")
     sent = 0
     for tid in ids:
         if await safe_send(bot, tid, text, reply_markup=markup):
             sent += 1
-    if mark_sent:
-        await q.set_setting(f"avans_prompt_sent:{period}", "1")
     logger.info(
         "Avans so'rovi %s/%s ta xodimga yuborildi (%s)", sent, len(ids), period
     )

@@ -165,6 +165,12 @@ async def me_info(me=Depends(current_user)):
     for name, roles in PANEL_SECTIONS.items():
         if role in roles:
             sections.append(name)
+    # 7-bosqich: 🎂 tug'ilgan kunlar (rahbar — o'z filiali) va 🔍 umumiy qidiruv
+    from services import birthdays as bday, search as search_svc
+    if await bday.can_view(user):
+        sections.append("birthdays")
+    if search_svc.can_search(user):
+        sections.append("search")
     return ok({
         "tg_id": me["tg"], "lang": me["lang"],
         "name": user.get("full_name") or me["tg_name"],
@@ -796,6 +802,12 @@ async def badges(me=Depends(current_user)):
         pack("me", [("interview", 1 if iv else 0, "#/interview"),
                     ("my_interview", mine["interviews"], "#/my"),
                     ("my_salary", mine["salary"], "#/my")])
+    from services import advance as adv, birthdays as bday
+    if await adv.needs_answer(user):
+        pack("employee", [("advance", 1, "#/employee/advance")])
+    greet = await bday.today_to_greet(user)
+    if greet:
+        pack("birthdays", [("birthday_today", greet, "#/birthdays")])
     if role in PANEL_SECTIONS["hr"]:
         c = await q.hr_dashboard_counts()
         strong = 0

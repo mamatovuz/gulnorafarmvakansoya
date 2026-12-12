@@ -698,6 +698,35 @@ async def update_vacancy_field(vid, field, value):
         await db.close()
 
 
+async def set_vacancy_active_if(vid, active):
+    """Vakansiyani ochadi/yopadi — faqat holat haqiqatan o'zgarsa (atomik). True/False."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "UPDATE vacancies SET is_active=? WHERE id=? AND is_active<>?",
+            (1 if active else 0, vid, 1 if active else 0),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def vacancy_application_counts():
+    """{vacancy_id: {"total": n, "new": n}} — har vakansiyaga kelgan arizalar."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT vacancy_id, COUNT(*) total,
+                      SUM(CASE WHEN COALESCE(status,'new')='new' THEN 1 ELSE 0 END) new_cnt
+               FROM applications WHERE vacancy_id IS NOT NULL GROUP BY vacancy_id"""
+        )
+        return {r["vacancy_id"]: {"total": r["total"], "new": r["new_cnt"] or 0}
+                for r in await cur.fetchall()}
+    finally:
+        await db.close()
+
+
 async def delete_vacancy(vid):
     db = await _conn()
     try:
@@ -3338,6 +3367,29 @@ async def search_applications(field, value):
         await db.close()
 
 
+async def search_applications_by_phone(digits, limit=30):
+    """Telefon bo'yicha (faqat raqamlar solishtiriladi: «+998 93-777» ≡ «99893777»)."""
+    digits = "".join(c for c in str(digits or "") if c.isdigit())
+    if not digits:
+        return []
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT a.*, COALESCE(v.title, a.position) AS vacancy_title,
+                      b.name AS branch_name
+               FROM applications a
+               LEFT JOIN vacancies v ON v.id=a.vacancy_id
+               LEFT JOIN branches b ON b.id=COALESCE(a.branch_id, v.branch_id)
+               WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(a.phone,''),
+                     ' ',''),'-',''),'+',''),'(',''),')','') LIKE ?
+               ORDER BY a.id DESC LIMIT ?""",
+            (f"%{digits}%", int(limit)),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+    finally:
+        await db.close()
+
+
 # ---------------- SUHBATLAR ----------------
 async def add_interview(application_id, date, time, location, comment, created_by):
     db = await _conn()
@@ -4456,6 +4508,22 @@ async def get_advance_request(user_id, period):
         )
         row = await cur.fetchone()
         return dict(row) if row else None
+    finally:
+        await db.close()
+
+
+async def last_advance_card(user_id):
+    """Xodim oxirgi marta avans uchun yuborgan karta raqami (yo'q bo'lsa None)."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """SELECT card_number FROM advance_requests
+               WHERE user_id=? AND card_number IS NOT NULL AND card_number<>''
+               ORDER BY updated_at DESC, id DESC LIMIT 1""",
+            (user_id,),
+        )
+        row = await cur.fetchone()
+        return row["card_number"] if row else None
     finally:
         await db.close()
 
@@ -5879,5 +5947,74 @@ async def profile_update_targets():
         by_branch = {r["branch_id"]: r["cnt"] for r in await cur.fetchall()}
         return {"all": row["all_cnt"] or 0, "hr": row["hr_cnt"] or 0,
                 "branches": by_branch}
+    finally:
+        await db.close()
+
+
+# ---------------- 🎂 TUG'ILGAN KUNLAR ----------------
+async def employees_with_birthdays(branch_id=None):
+    """Tug'ilgan sanasi kiritilgan faol xodimlar (bloklanmagan)."""
+    db = await _conn()
+    try:
+        sql = """SELECT ep.user_id, u.tg_id, u.full_name, ep.birth_date, ep.position,
+                        ep.branch_id, b.name AS branch_name
+                 FROM employee_profiles ep
+                 JOIN users u ON u.id=ep.user_id
+                 LEFT JOIN branches b ON b.id=ep.branch_id
+                 WHERE COALESCE(ep.birth_date,'')<>'' AND COALESCE(u.blocked,0)=0"""
+        params = []
+        if branch_id:
+            sql += " AND ep.branch_id=?"
+            params.append(branch_id)
+        cur = await db.execute(sql, params)
+        return [dict(r) for r in await cur.fetchall()]
+    finally:
+        await db.close()
+
+
+async def add_birthday_greeting_if(user_id, year, sender_user_id):
+    """Tabrikni qayd etadi — shu yuboruvchi shu yili allaqachon tabriklagan bo'lsa False."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            """INSERT OR IGNORE INTO birthday_greetings (user_id, year, sender_user_id)
+               VALUES (?,?,?)""",
+            (user_id, year, sender_user_id),
+        )
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def delete_birthday_greeting(user_id, year, sender_user_id):
+    """Xabar yetib bormasa — qaydni bekor qilamiz (qayta urinish mumkin bo'lsin)."""
+    db = await _conn()
+    try:
+        await db.execute(
+            "DELETE FROM birthday_greetings WHERE user_id=? AND year=? AND sender_user_id=?",
+            (user_id, year, sender_user_id),
+        )
+        await db.commit()
+    finally:
+        await db.close()
+
+
+async def birthday_greetings_for(year, user_ids):
+    """{user_id: [yuboruvchi users.id, ...]} — shu yil kim kimni tabriklagan."""
+    if not user_ids:
+        return {}
+    db = await _conn()
+    try:
+        marks = ",".join("?" * len(user_ids))
+        cur = await db.execute(
+            f"""SELECT user_id, sender_user_id FROM birthday_greetings
+                WHERE year=? AND user_id IN ({marks})""",
+            (year, *user_ids),
+        )
+        out = {}
+        for r in await cur.fetchall():
+            out.setdefault(r["user_id"], []).append(r["sender_user_id"])
+        return out
     finally:
         await db.close()

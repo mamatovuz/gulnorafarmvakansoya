@@ -386,6 +386,7 @@
   const roleName = (r) => ((ROLES[G().lang()] || ROLES.uz)[r] || r || "—");
   /** 🤖 AI bo'limlari (ai.js) — yuklanmagan bo'lsa ham panel ishlayveradi. */
   const AI = () => window.GFAI || null;
+  const X = () => window.GFX || null;     // 7-bosqich (extra.js): avans, vakansiyalar
   const AT = (key, ...a) => (AI() ? AI().A(key, ...a) : key);
 
   /** Panel ikki darajali: bo'lim tanlanmagan bo'lsa — plitkali MENYU chiziladi va null
@@ -736,6 +737,7 @@
     if (tab === "emp" && parts[1]) return hrEmployee(Number(parts[1]));
     if (tab === "app" && parts[1]) return hrApplication(Number(parts[1]));
     if (tab === "reg" && parts[1]) return hrStaffReg(Number(parts[1]));
+    if (tab === "vacancies" && parts[1] && X()) return X().hrVacancyPage(parts[1]);
     STATE.ret = tab ? `#/hr/${tab}` : null;
     const home = HR.home || (HR.home = await api("GET", "/hr"));
     HR.branches = home.branches;
@@ -747,6 +749,8 @@
       ["probation", T("tProb"), c.prob_awaiting, T("hProb")], ["staff", T("tStaff"), 0, T("hStaff"), c.employees],
       ["dismissed", T("tDismissed"), 0, T("hDismissed")], ["broadcast", T("tBroadcast"), 0, T("hBroadcast")],
       ["update", T("tUpdTrack"), 0, T("hUpdTrack")],
+      X() ? ["vacancies", X().X("tVac"), 0, X().X("hVac")] : null,
+      X() ? ["advance", X().X("tAdvance"), 0, X().X("hAdvance")] : null,
       AI() ? ["pool", AT("tPool"), 0, AT("hPool")] : null,
     ].filter(Boolean), tab, { summary: kpis([[T("kAppsToday"), c.apps_today, "#/hr/apps"],
       [T("kProbActive"), c.prob_active, "#/hr/probation"], [T("kEmployees"), c.employees, "#/hr/staff"]], "three") });
@@ -754,7 +758,8 @@
     if (!box) return;
     const views = { regs: hrRegs, requests: hrRequests, mreq: hrMgrReqs, apps: hrApps, probation: hrProbation,
                     staff: hrStaff, dismissed: hrDismissed, broadcast: hrBroadcast,
-                    update: (b) => updTracker(b, "/hr"), pool: (b) => AI().pool(b, parts[1]) };
+                    update: (b) => updTracker(b, "/hr"), pool: (b) => AI().pool(b, parts[1]),
+                    vacancies: (b) => X().hrVacancies(b), advance: (b) => X().hrAdvance(b) };
     await view(box, () => views[tab](box, home));
   };
 
@@ -1969,5 +1974,6 @@
   }
 
   // ai.js (va boshqa modullar) uchun umumiy yordamchilar
-  P.ui = { T, qs, join, dt, view, fill, add, sec, badge, kpis, kv, card, act, notice, emptyEl, money, SKIP };
+  P.ui = { T, qs, join, dt, view, fill, add, sec, badge, kpis, kv, card, act, notice, emptyEl, money, SKIP,
+           page, subTabs, searchBar, branchSelect, withReason };
 })();

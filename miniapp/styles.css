@@ -1020,3 +1020,103 @@ button.kpi:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ===================== 7-BOSQICH: AVANS · VAKANSIYA · TUG'ILGAN KUN · QIDIRUV ===================== */
+[hidden] { display: none !important; }   /* display:grid/flex `hidden` ni bosib ketmasin */
+.btn.plain-danger { background: transparent; color: var(--danger); min-height: 44px; font-weight: 500; }
+.row .count {
+  flex: none; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px;
+  display: grid; place-items: center; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums;
+  background: var(--off); color: #fff;
+}
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two-col > .grp { min-width: 0; }
+.stack.top { margin: 4px 0 12px; }
+
+/* 💵 avans — xodim */
+.adv-head {
+  display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--r-xl); margin-bottom: 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ok) 16%, var(--section)), var(--section) 70%);
+  box-shadow: var(--shadow);
+}
+.adv-ic {
+  width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center; font-size: 24px;
+  background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok);
+}
+.adv-ic .i { width: 26px; height: 26px; }
+.adv-tx { min-width: 0; }
+.adv-t { font-weight: 700; font-size: 18px; letter-spacing: -.02em; text-wrap: balance; }
+.adv-head .meta { color: var(--hint); font-size: 13.5px; margin-top: 2px; }
+.adv-status {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-lg);
+  background: var(--section); box-shadow: var(--shadow); margin-bottom: 12px;
+}
+.adv-status.in { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ok) 55%, transparent), var(--shadow); }
+.adv-status.out { box-shadow: inset 0 0 0 1px var(--separator), var(--shadow); }
+.adv-st-ic { font-size: 22px; flex: none; display: grid; place-items: center; }
+.adv-st-ic .i { width: 24px; height: 24px; }
+.adv-status.in .adv-st-ic { color: var(--ok); }
+.adv-status.out .adv-st-ic { color: var(--hint); }
+.adv-st-t { font-weight: 600; }
+.adv-status .meta { color: var(--hint); font-size: 13.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.adv-form .chips-pick .chip-opt { font-variant-numeric: tabular-nums; }
+.adv-form .grp > .field { margin-top: 8px; }
+.card-in { display: grid; gap: 6px; }
+.card-in .field { font-variant-numeric: tabular-nums; letter-spacing: .04em; font-size: 17px; }
+.card-tag { min-height: 18px; font-size: 13px; font-weight: 600; color: var(--hint); padding: 0 2px; }
+.card-tag.ok { color: var(--ok); }
+.card-tag.bad { color: var(--danger); }
+
+/* 💵 avans — HR */
+.adv-total {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 10px 0 2px;
+  padding: 12px 16px; border-radius: var(--r-lg); background: var(--section); box-shadow: var(--shadow);
+}
+.adv-total span { color: var(--hint); font-size: 14px; }
+.adv-total b { font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.sec .list { box-shadow: inset 0 0 0 1px var(--separator); margin-bottom: 12px; }
+
+/* 💼 vakansiya */
+.vac-block { margin-top: 12px; }
+.vac-block .grp-label { margin-bottom: 4px; }
+
+/* 🎂 tug'ilgan kunlar */
+.bd-list { display: grid; gap: 10px; }
+.bd-card {
+  padding: 14px 16px; border-radius: var(--r-lg); background: var(--section);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #ec4899 35%, transparent), var(--shadow);
+  background-image: linear-gradient(135deg, color-mix(in srgb, #ec4899 9%, transparent), transparent 60%);
+}
+.bd-main { display: flex; align-items: center; gap: 12px; width: 100%; }
+.bd-row { flex-direction: column; align-items: stretch; cursor: default; }
+.bd-row .card-actions, .bd-card .card-actions { margin-top: 10px; }
+.bd-av {
+  width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  font-weight: 700; font-size: 15px; letter-spacing: 0; color: #fff;
+  background: linear-gradient(135deg, #f472b6, #db2777);
+}
+.bd-main .body { flex: 1; min-width: 0; }
+.bd-main .title { font-weight: 600; overflow-wrap: anywhere; }
+.bd-main .meta { color: var(--hint); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+.bd-main .my-state { color: var(--ok); font-weight: 500; }
+.bd-when { flex: none; display: grid; justify-items: end; gap: 1px; text-align: right; }
+.bd-when b { font-variant-numeric: tabular-nums; font-size: 15px; }
+.bd-when span { color: var(--hint); font-size: 12.5px; white-space: nowrap; }
+.bd-greet { display: grid; gap: 8px; margin-top: 10px; }
+.bd-greet .field { min-height: 96px; }
+
+/* 🔍 bosh sahifa qidiruvi */
+.home-search { margin: 4px 0 14px; }
+.search-field { position: relative; }
+.search-field .s-ic {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--hint);
+  display: grid; place-items: center; pointer-events: none; font-size: 15px;
+}
+.search-field .s-ic .i { width: 17px; height: 17px; }
+.search-field .field { padding-left: 38px; background: var(--fill); box-shadow: none; }
+.search-field .field:focus { background: var(--section); }
+.search-out { margin-top: 10px; display: grid; gap: 6px; animation: fade-in .18s var(--ease); }
+.search-out .grp-label { margin: 6px 2px 0; }
+.search-out .hint { margin: 4px 2px; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (max-width: 360px) { .two-col { grid-template-columns: 1fr; } }

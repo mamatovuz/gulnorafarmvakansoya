@@ -15,7 +15,7 @@ from starlette.responses import Response
 
 from api import API_VERSION, settings
 from api.core import ApiError, connect, error_response, ok, write_lock
-from api.routers import comms, employees, integration, miniapp, miniapp_panels, miniapp_ai, org, workforce
+from api.routers import comms, employees, integration, miniapp, miniapp_panels, miniapp_ai, miniapp_extra, org, workforce
 
 # Telegram Mini App frontendi (statik fayllar) — /app/
 MINIAPP_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent / "miniapp"
@@ -285,7 +285,7 @@ def create_app() -> FastAPI:
               org.positions, workforce.schedules, workforce.leaves, comms.announcements,
               comms.notifications, comms.users, comms.company, integration.integration,
               integration.hooks, integration.keys, miniapp.router,
-              miniapp_panels.router, miniapp_ai.router):
+              miniapp_panels.router, miniapp_ai.router, miniapp_extra.router):
         app.include_router(r, prefix=prefix)
 
     # Telegram Mini App sahifasi (bot bilan parallel ishlaydi)

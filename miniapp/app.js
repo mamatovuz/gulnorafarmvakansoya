@@ -63,6 +63,7 @@
       todo_draft_staff_reg: "Ro'yxatdan o'tishni tugating",
       todo_interview: "HR bo'limi savollariga javob bering", todo_ai_strong: "🔥 Kuchli nomzodlar (AI)",
       todo_my_interview: "Suhbat taklifiga javob bering", todo_my_salary: "Oylik taklifiga javob bering",
+      todo_advance: "Avans so'roviga javob bering", todo_birthday_today: "Bugun tug'ilgan kun — tabriklang",
       myApps: "Mening arizalarim", myAppsHint: "Holat, suhbat va oylik kelishuvi",
       myEmpty: "Sizda hali arizalar yo'q", myEmptyHint: "«Vakansiyalar» bo'limidan o'zingizga mosini tanlang.",
       myIv: "📅 Suhbatga taklif", myIvYes: "✅ Kelaman", myIvOther: "🔄 Boshqa vaqt",
@@ -120,7 +121,7 @@
       eProfile: "Profilim", eProfileHint: "Shaxsiy ma'lumotlarim", eFines: "Jarimalarim",
       eFinesHint: "Shu va o'tgan oy", eRequests: "So'rovlarim", eRequestsHint: "Yuborganlarim holati",
       eHr: "HR ga murojaat", eHrHint: "Ish vaqti, maosh, filial, boshqa", eDayoff: "Dam olish kuni",
-      eDayoffHint: "Dam olish kunini almashtirish",
+      eDayoffHint: "Dam olish kunini almashtirish", eAdvance: "Avans", eAdvanceHint: "Shu oy avans so'rovi",
       today: "Bugun", tomorrow: "Ertaga", confirmed: "Tasdiqlangan", pending: "Tasdiqlanmagan",
       locked: "Yopilgan", comes: "keladi", notComes: "kelmaydi", restDay: "Doimiy dam kuni: {0}",
       tapToToggle: "Xodimni bosing: 🟢 keladi ⇄ 🔴 kelmaydi", confirmPlan: "Rejani tasdiqlash",
@@ -185,6 +186,7 @@
       todo_draft_staff_reg: "Завершите регистрацию",
       todo_interview: "Ответьте на вопросы отдела кадров", todo_ai_strong: "🔥 Сильные кандидаты (AI)",
       todo_my_interview: "Ответьте на приглашение на собеседование", todo_my_salary: "Ответьте на предложение по зарплате",
+      todo_advance: "Ответьте на запрос аванса", todo_birthday_today: "Сегодня день рождения — поздравьте",
       myApps: "Мои заявки", myAppsHint: "Статус, собеседование и зарплата",
       myEmpty: "У вас пока нет заявок", myEmptyHint: "Выберите подходящую в разделе «Вакансии».",
       myIv: "📅 Приглашение на собеседование", myIvYes: "✅ Приду", myIvOther: "🔄 Другое время",
@@ -235,7 +237,7 @@
       eProfile: "Мой профиль", eProfileHint: "Мои личные данные", eFines: "Мои штрафы",
       eFinesHint: "Этот и прошлый месяц", eRequests: "Мои запросы", eRequestsHint: "Статус отправленных",
       eHr: "Обращение в HR", eHrHint: "Время, зарплата, филиал, другое", eDayoff: "Выходной день",
-      eDayoffHint: "Сменить выходной день",
+      eDayoffHint: "Сменить выходной день", eAdvance: "Аванс", eAdvanceHint: "Запрос аванса за месяц",
       today: "Сегодня", tomorrow: "Завтра", confirmed: "Подтверждено", pending: "Не подтверждено",
       locked: "Закрыто", comes: "придёт", notComes: "не придёт", restDay: "Постоянный выходной: {0}",
       tapToToggle: "Нажмите на сотрудника: 🟢 придёт ⇄ 🔴 не придёт", confirmPlan: "Подтвердить план",
@@ -564,7 +566,7 @@
     plans: "🛌", dayoff: "🔄", probation: "🧪", rate: "⭐", staff_regs: "🧾", hr_requests: "📨",
     manager_requests: "🏢", apps: "📥", prob_awaiting: "⏳", fines_pending: "💸", tech_new: "🆕",
     tech_active: "🔧", update: "🔄", draft_apply: "📝", draft_staff_reg: "🪪",
-    interview: "💬", ai_strong: "🔥", my_interview: "📅", my_salary: "💰",
+    interview: "💬", ai_strong: "🔥", my_interview: "📅", my_salary: "💰", advance: "💵", birthday_today: "🎂",
   };
   const initials = (name) => (name || "GF").split(/\s+/).filter(Boolean).slice(0, 2)
     .map((w) => Array.from(w)[0]).join("").toUpperCase();
@@ -699,7 +701,7 @@
       if (m) items.push({ icon: m.icon, title: m.title[LANG] || m.title.uz, hint: (m.hint || {})[LANG] || (m.hint || {}).uz,
                           href: "#/" + name, count: total(name) });
     }
-    if (s.has("employee")) items.push({ icon: "👤", title: t("employee"), hint: t("employeeHint"), href: "#/employee" });
+    if (s.has("employee")) items.push({ icon: "👤", title: t("employee"), hint: t("employeeHint"), href: "#/employee", count: total("employee") });
     if (s.has("staff_update")) {
       items.push({ icon: "🔄", title: t("staffUpdate"), hint: draftHint("staff_update", t("staffUpdateHint")),
                    href: "#/form/staff_update", count: ME.needs_update ? 1 : 0 });
@@ -745,6 +747,7 @@
           h("div", { class: "hero-tx" }, h("div", { class: "hello" }, greeting()), h("h1", null, ME.name || "Gulnora Farm")),
           h("button", { class: "lang-btn", type: "button", onclick: switchLang }, "🌐 " + t("langSwitch"))),
         chipsRow.length ? h("div", { class: "hero-chips" }, ...chipsRow.map((x) => h("span", { class: "chip" }, x))) : null),
+      s.has("search") && window.GFX ? window.GFX.homeSearch() : null,
       ME.needs_update ? h("div", { class: "notice", style: "margin-top:14px" }, t("needUpdate")) : null,
       ...todoBlock,
       h("h2", null, t("mySections")),
@@ -1464,7 +1467,7 @@
   const EMP_MENU = [
     ["profile", "👤", "eProfile", "eProfileHint"], ["fines", "💸", "eFines", "eFinesHint"],
     ["requests", "📋", "eRequests", "eRequestsHint"], ["hr", "📩", "eHr", "eHrHint"],
-    ["dayoff", "🔄", "eDayoff", "eDayoffHint"],
+    ["dayoff", "🔄", "eDayoff", "eDayoffHint"], ["advance", "💵", "eAdvance", "eAdvanceHint"],
   ];
 
   async function renderEmployee(tab) {
@@ -1473,13 +1476,17 @@
     if (!ME) await loadMe();
     const entry = EMP_MENU.find(([key]) => key === tab);
     if (!entry) {
+      const badges = await api("GET", "/badges").catch(() => ({}));
+      const waiting = new Set(((badges.employee || {}).items || []).map((i) => i.key));
       return mount(pageHead("#/", "👤", ME.name || t("employee"), join(ME.position, ME.branch) || t("employee")),
-        tiles(EMP_MENU.map(([key, icon, title, hint]) => ({ icon, title: t(title), hint: t(hint), href: `#/employee/${key}` }))));
+        tiles(EMP_MENU.filter(([key]) => key !== "advance" || window.GFX).map(([key, icon, title, hint]) =>
+          ({ icon, title: t(title), hint: t(hint), href: `#/employee/${key}`, count: waiting.has(key) ? 1 : 0 }))));
     }
     const [key, icon, title, hint] = entry;
     const content = h("div");
     mount(pageHead("#/employee", icon, t(title), t(hint)), content);
-    const views = { profile: viewProfile, fines: viewMyFines, requests: viewMyRequests, hr: viewHrRequest, dayoff: viewDayoff };
+    const views = { profile: viewProfile, fines: viewMyFines, requests: viewMyRequests, hr: viewHrRequest, dayoff: viewDayoff,
+                    advance: (box) => window.GFX.employeeAdvance(box) };
     await views[key](content);
   }
 

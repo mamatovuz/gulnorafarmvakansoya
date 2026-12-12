@@ -850,6 +850,16 @@ CREATE TABLE IF NOT EXISTS ai_reports (
     created_by INTEGER,
     created_at TEXT DEFAULT (datetime('now','+5 hours'))
 );
+
+-- 🎂 Tug'ilgan kun tabriklari: bir yuboruvchi bir xodimni yiliga bir marta
+CREATE TABLE IF NOT EXISTS birthday_greetings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,             -- tabriklangan xodim (users.id)
+    year INTEGER NOT NULL,
+    sender_user_id INTEGER NOT NULL,      -- kim tabrikladi (users.id)
+    created_at TEXT DEFAULT (datetime('now','+5 hours')),
+    UNIQUE(user_id, year, sender_user_id)
+);
 """
 
 # Shuncha kundan beri tegilmagan qoralamalar ishga tushishda o'chiriladi

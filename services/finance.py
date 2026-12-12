@@ -252,7 +252,7 @@ async def _advance_period():
 async def advances():
     """HR yuborgan oxirgi avans ro'yxati. Karta raqami Mini App'da yashirin
     (faqat oxirgi 4 raqam) — to'liq ro'yxat Excel faylda botga yuboriladi."""
-    from handlers.advance import _pay_date_str
+    from services.advance import pay_date_str as _pay_date_str
     period = await _advance_period()
     if not period:
         return {"period": None, "items": [], "total": 0}
@@ -270,7 +270,7 @@ async def advances():
 
 async def send_advances_xlsx(bot, user, actor_tg):
     """Avans oluvchilar Excel ro'yxatini foydalanuvchining bot chatiga yuboradi."""
-    from handlers.advance import _pay_date_str
+    from services.advance import pay_date_str as _pay_date_str
     from services.export import build_advance_xlsx
     check_finance(user)
     period = await _advance_period()

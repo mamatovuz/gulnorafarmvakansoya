@@ -74,6 +74,13 @@
     receipt: ["M5.5 3.5h13v17l-2.2-1.4-2.1 1.4-2.2-1.4-2.2 1.4-2.1-1.4-2.2 1.4z", "M9 8h6M9 11.5h6M9 15h3.5"],
     chat: ["M20.5 11.5a8 7.5 0 0 1-11.6 6.7L4 19.5l1.4-3.9A7.3 7.3 0 0 1 3.5 11.5a8.5 7.5 0 0 1 17 0z"],
     sparkles: ["M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z", "M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"],
+    cake: ["M3.5 20.5h17", "M5 20.5v-6.5A1.5 1.5 0 0 1 6.5 12.5h11a1.5 1.5 0 0 1 1.5 1.5v6.5",
+           "M5 16.3c1.2.9 2.3.9 3.5 0s2.3-.9 3.5 0 2.3.9 3.5 0 2.3-.9 3.5 0", "M8.5 12.5v-3M12 12.5v-3M15.5 12.5v-3",
+           "M8.5 7.4c.5 0 .9-.4.9-.9 0-.6-.9-1.6-.9-1.6s-.9 1-.9 1.6c0 .5.4.9.9.9z",
+           "M12 7.4c.5 0 .9-.4.9-.9 0-.6-.9-1.6-.9-1.6s-.9 1-.9 1.6c0 .5.4.9.9.9z",
+           "M15.5 7.4c.5 0 .9-.4.9-.9 0-.6-.9-1.6-.9-1.6s-.9 1-.9 1.6c0 .5.4.9.9.9z"],
+    gift: [R(3.5, 8, 17, 4.5, 1.2), "M5 12.5v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7", "M12 8v12.5",
+           "M12 8C10.4 5.2 7 4.6 7 6.6 7 7.6 8.6 8 12 8zM12 8c1.6-2.8 5-3.4 5-1.4 0 1-1.6 1.4-5 1.4z"],
     flask: ["M9.5 3.5h5", "M10 3.5v5.2L4.8 18a1.8 1.8 0 0 0 1.6 2.5h11.2a1.8 1.8 0 0 0 1.6-2.5L14 8.7V3.5", "M7.5 14.5h9"],
     graduation: ["M2.5 9L12 4.5 21.5 9 12 13.5z", "M6.5 11v4.5c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3V11", "M21.5 9v5"],
     briefcase: [R(3, 7, 18, 13, 2.5), "M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7", "M3 12.5h18"],
@@ -154,7 +161,7 @@
     checkCircle: "green", x: "red", xCircle: "red", ban: "red", swap: "cyan",
     arrowRight: "blue", arrowLeft: "blue", download: "blue", play: "green", pause: "gray",
     bolt: "yellow", drop: "blue", snow: "cyan", truck: "brown", image: "purple", upload: "blue",
-    ai: "purple", magnet: "red", flame: "orange", mic: "red", shield: "indigo",
+    ai: "purple", magnet: "red", flame: "orange", mic: "red", shield: "indigo", cake: "pink", gift: "pink",
   };
   // Matn ichida ma'noli rang (tugma ichida emas): ✅ yashil, ❌ qizil, ⚠️ to'q sariq, ⭐ sariq
   const SEMANTIC = {
@@ -207,6 +214,7 @@
     "🖼": "image", "⬆": "upload", "↩": "arrowLeft", "◀": "chevronLeft", "⏪": "chevronLeft",
     "⏩": "chevronRight", "⏭": "chevronRight", "🔹": "dotBlue", "🔘": "dotGray", "📘": "fileText",
     "📗": "fileText", "📇": "idCard", "🧹": "sparkles", "🪑": "box",
+    "🎂": "cake", "🍰": "cake", "🧁": "cake", "🎁": "gift", "🥳": "sparkles",
     "🤖": "ai", "🧠": "ai", "🧲": "magnet", "🔥": "flame", "🎙": "mic", "🎤": "mic", "🛡": "shield", "🤔": "help",
   };
   const EMOJI_RE = /(?:\p{Extended_Pictographic}|[←-⇿★☆✓✕⟶])(?:️|⃣|[\u{1F3FB}-\u{1F3FF}])*(?:‍\p{Extended_Pictographic}(?:️|[\u{1F3FB}-\u{1F3FF}])*)*/gu;

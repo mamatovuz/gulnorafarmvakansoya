@@ -3293,7 +3293,14 @@ def advance_yes_no_kb(period, yes_label=None, no_label=None):
     b = InlineKeyboardBuilder()
     b.button(text=yes_label or "✅ Ha", callback_data=f"avns_yes:{period}")
     b.button(text=no_label or "❌ Yo'q", callback_data=f"avns_no:{period}")
-    b.adjust(2)
+    if MINIAPP_URL:   # ilovada bir ekranda: miqdor + saqlangan karta + tasdiq
+        from aiogram.types import WebAppInfo
+        sep = "&" if "?" in MINIAPP_URL else "?"
+        b.button(text="📱 Ilovada javob berish",
+                 web_app=WebAppInfo(url=f"{MINIAPP_URL}{sep}go=employee/advance"))
+        b.adjust(2, 1)
+    else:
+        b.adjust(2)
     return b.as_markup()
 
 
