@@ -85,15 +85,23 @@ def test_director_analytics_numbers_and_insights(env):
     assert sql(env, "SELECT COUNT(*) AS n FROM ai_usage")[0]["n"] == 0
 
 
-def test_branch_director_sees_only_own_branch(env):
+def test_every_director_sees_same_data_as_admin(env):
+    """Rol berishda filial tanlangan direktor ham, filialsiz direktor ham, admin ham
+    «📈 Analitika» da bir xil raqamlarni ko'radi (avval filial direktori faqat o'z
+    filialini ko'rardi — admin va yangi direktorda raqamlar har xil chiqardi)."""
     _seed(env)
-    d = env.get(f"{APP}/director/analytics?months=3", headers=H(DIR2_TG)).json()["data"]
-    assert d["scope"] == "Yunusobod"
-    assert [b["name"] for b in d["branches"]] == ["Yunusobod"]
-    assert d["kpis"]["employees"]["value"] == 3 and d["kpis"]["hired"]["value"] == 1
-    assert d["kpis"]["apps"]["value"] == 1 and d["funnel"]["apps"] == 1
-    assert d["kpis"]["fines"]["value"] == 250000 and d["kpis"]["fines"]["prev"] == 0
-    assert d["probation"]["finished"] == 0 and len(d["trend"]) == 3
+    sql(env, "INSERT INTO users (id,tg_id,full_name,role,branch_id) VALUES (8409,840009,'Admin','admin',941)")
+
+    def get(tg):
+        r = env.get(f"{APP}/director/analytics?months=3", headers=H(tg))
+        assert r.status_code == 200, r.json()
+        return r.json()["data"]
+
+    plain, branch_dir, admin = get(DIR_TG), get(DIR2_TG), get(840009)
+    assert branch_dir["scope"] is None
+    assert plain == branch_dir == admin
+    assert {b["name"] for b in branch_dir["branches"]} == {"Chilonzor", "Yunusobod"}
+    assert branch_dir["kpis"]["employees"]["value"] == 8
 
 
 def test_empty_database_is_calm(env):

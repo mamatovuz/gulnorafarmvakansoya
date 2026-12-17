@@ -89,3 +89,13 @@ def sql(client, query, params=()):
         return rows
     finally:
         con.close()
+
+
+@pytest.fixture(autouse=True)
+def _reset_form_config():
+    """📝 Anketa sozlamalari jarayon xotirasida keshlanadi — testlar bir-biriga
+    ta'sir qilmasin (har test standart savol/tugmalardan boshlanadi)."""
+    from services import form_config
+    form_config.reset_cache()
+    yield
+    form_config.reset_cache()

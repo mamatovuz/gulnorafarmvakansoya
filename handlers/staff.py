@@ -825,14 +825,6 @@ async def director_panel(message: Message):
     )
 
 
-async def _director_branch_id(user):
-    """Direktorning filiali. Biriktirilmagan bo'lsa None (barcha filiallar)."""
-    if user.get("branch_id"):
-        return user["branch_id"]
-    profile = await q.get_employee_profile(user["id"])
-    return profile.get("branch_id") if profile else None
-
-
 # ================= DIREKTOR «💸 JARIMA QO'LLASH» =================
 # Direktor HR, filial rahbarlari, moliya bo'limi, ombor va logistika
 # xodimlariga jarima qo'llaydi. Jarima yakuniy oylikdan avtomatik ayiriladi
@@ -1018,11 +1010,7 @@ async def director_employee_view(call: CallbackQuery):
     if not profile:
         await call.answer("Xodim topilmadi.", show_alert=True)
         return
-    if user["role"] == ROLE_DIRECTOR:
-        branch_id = await _director_branch_id(user)
-        if branch_id and profile.get("branch_id") != branch_id:
-            await call.answer("Bu xodim sizning filialingizga tegishli emas.", show_alert=True)
-            return
+    # Direktor (admin kabi) barcha filiallar xodimlarini ko'radi
     await send_employee_profile(
         call.message, profile,
         reply_markup=kb.staff_fire_kb(profile["user_id"]),
@@ -1032,12 +1020,9 @@ async def director_employee_view(call: CallbackQuery):
 
 # ---------------- DIREKTOR «👥 FILIAL XODIMLARI» QIDIRUVI ----------------
 async def _director_scope_branch(user):
-    """Direktor qidiruvida qo'llaniladigan filial cheklovi.
-    Admin uchun cheklov yo'q (None = barcha filiallar); direktor filialga
-    biriktirilgan bo'lsa — faqat o'sha filial."""
-    if user["role"] == ROLE_ADMIN:
-        return None
-    return await _director_branch_id(user)
+    """Direktor qidiruvida filial cheklovi yo'q (None = barcha filiallar).
+    Admin ham, direktor ham bir xil ma'lumotni ko'radi (services/director.branch_scope)."""
+    return None
 
 
 async def _director_search_menu(target, user):
@@ -1172,11 +1157,6 @@ async def fire_start(call: CallbackQuery, state: FSMContext):
     # Filial cheklovi (admin uchun cheklov yo'q)
     if user["role"] == ROLE_MANAGER:
         branch_id = await _manager_branch_id(user)
-        if branch_id and profile.get("branch_id") != branch_id:
-            await call.answer("Bu xodim sizning filialingizga tegishli emas.", show_alert=True)
-            return
-    elif user["role"] == ROLE_DIRECTOR:
-        branch_id = await _director_branch_id(user)
         if branch_id and profile.get("branch_id") != branch_id:
             await call.answer("Bu xodim sizning filialingizga tegishli emas.", show_alert=True)
             return

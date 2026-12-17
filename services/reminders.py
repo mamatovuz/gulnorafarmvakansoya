@@ -282,6 +282,21 @@ async def it_report_loop(bot: Bot, interval_seconds=3600):
         await asyncio.sleep(interval_seconds)
 
 
+async def it_events_loop(bot: Bot, interval_seconds=60):
+    """Yangi «ishga olindi / ishdan bo'shatildi» hodisalarini IT bo'limiga
+    darhol yuboradi (✅ belgilash tugmasi bilan). Hodisa qayerda yaratilgani
+    (bot, Mini App, API) muhim emas — hr_events.it_notified bo'yicha olinadi."""
+    from services import it_panel
+    while True:
+        try:
+            await it_panel.notify_new_events(bot)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("IT ga yangi kadr hodisalarini yuborishda xatolik")
+        await asyncio.sleep(interval_seconds)
+
+
 async def advance_prompt_loop(bot: Bot, interval_seconds=3600):
     while True:
         try:
@@ -896,10 +911,15 @@ async def _run_attendance_reminders(bot: Bot):
     today = weekday_uz(now)
 
     profiles = await q.list_employee_profiles()
+    # ⚙️ Xodim o'zi o'chirgan eslatmalar (Sozlamalar: Verifiks / ish vaqti xabari)
+    opt_outs = await q.reminder_opt_outs()
     branch_wh = {}  # branch_id -> work_hours (kesh)
     for p in profiles:
         tg = p.get("tg_id")
         if not tg:
+            continue
+        prefs = opt_outs.get(tg) or {"verifix": True, "work": True}
+        if not prefs["verifix"] and not prefs["work"]:
             continue
         # Dam olish kuni bo'lsa — eslatma yubormaymiz
         if canonical_weekday(p.get("rest_day")) == today:
@@ -914,14 +934,14 @@ async def _run_attendance_reminders(bot: Bot):
         start, end = _parse_work_hours(wh)
 
         # --- Ish boshi eslatmasi ---
-        if start and _within_window(now_hm, start):
+        if prefs["work"] and start and _within_window(now_hm, start):
             flag = f"att_in_rem:{date_iso}:{tg}"
             if str(await q.get_setting(flag, "0")) != "1":
                 await safe_send(bot, tg, _ATT_IN_TEXT)
                 await q.set_setting(flag, "1")
 
         # --- Ish oxiri eslatmasi ---
-        if end and _within_window(now_hm, end):
+        if prefs["work"] and end and _within_window(now_hm, end):
             flag = f"att_out_rem:{date_iso}:{tg}"
             if str(await q.get_setting(flag, "0")) != "1":
                 await safe_send(bot, tg, _ATT_OUT_TEXT)
@@ -936,7 +956,7 @@ async def _run_attendance_reminders(bot: Bot):
             ("vf_out_before", _shift_hm(end, -5),  _VERIFIKS_OUT_BEFORE_TEXT),
             ("vf_out_after",  _shift_hm(end, 5),   _VERIFIKS_OUT_AFTER_TEXT),
         ):
-            if not target:
+            if not prefs["verifix"] or not target:
                 continue
             if not _within_window(now_hm, target, _VERIFIKS_WINDOW):
                 continue

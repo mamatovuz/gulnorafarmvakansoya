@@ -1709,9 +1709,14 @@ def shift_matches(app, vacancy):
     a, v = _norm(app.get("shift")), _norm(vacancy.get("shift"))
     if not a or not v:
         return None
-    # «Farqi yo'q» tanlagan nomzod istalgan smenaga mos
-    if "farqi yo" in a:
+    # «Farqi yo'q» tanlagan nomzod istalgan smenaga mos (tugma nomi admin/HR
+    # tomonidan o'zgartirilgan bo'lsa ham — variant id si «any»)
+    from i18n import option_id
+    ia, iv = option_id("shift", app.get("shift")), option_id("shift", vacancy.get("shift"))
+    if "farqi yo" in a or ia == "any":
         return True
+    if ia and iv:   # tugma qayta nomlangan bo'lsa ham eski/yangi matn bir xil variant
+        return ia == iv
     return a == v
 
 

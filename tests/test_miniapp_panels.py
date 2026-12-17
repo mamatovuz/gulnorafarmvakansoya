@@ -376,14 +376,18 @@ def test_finance_digest_salary_and_advances(env, bot):
 # ======================= DIREKTOR =======================
 def test_director_scope_fine_and_reports(env, bot):
     _seed(env)
+    # Filialga biriktirilgan direktor ham admin kabi BARCHA filiallarni ko'radi
     emps = env.get(f"{APP}/director/employees", headers=H(DIR_TG)).json()["data"]
-    assert {e["user_id"] for e in emps} == {7707, 7708}             # faqat o'z filiali
-    assert env.get(f"{APP}/director/employees?branch_id=992",
-                   headers=H(DIR_TG)).status_code == 403
-    assert env.get(f"{APP}/director/employees/7711", headers=H(DIR_TG)).status_code == 403
+    adm_emps = env.get(f"{APP}/director/employees", headers=H(ADM_TG)).json()["data"]
+    assert {e["user_id"] for e in emps} == {e["user_id"] for e in adm_emps}
+    assert {7707, 7708, 7711} <= {e["user_id"] for e in emps}
+    other = env.get(f"{APP}/director/employees?branch_id=992", headers=H(DIR_TG))
+    assert other.status_code == 200 and 7707 not in {e["user_id"] for e in other.json()["data"]}
+    assert env.get(f"{APP}/director/employees/7711", headers=H(DIR_TG)).status_code == 200
     assert env.get(f"{APP}/director/employees/7711", headers=H(ADM_TG)).status_code == 200
     stats = env.get(f"{APP}/director", headers=H(DIR_TG)).json()["data"]
-    assert stats["employees"] == 3 and stats["scope_branch"] == 991
+    assert stats["employees"] == 3 and stats["scope_branch"] is None
+    assert stats == {**env.get(f"{APP}/director", headers=H(ADM_TG)).json()["data"]}
 
     people = env.get(f"{APP}/director/fine-targets/hr", headers=H(DIR_TG)).json()["data"]
     assert [p["user_id"] for p in people] == [7701]

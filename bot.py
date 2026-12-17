@@ -33,7 +33,7 @@ from services.reminders import (
     dayoff_reminder_loop,
     attendance_reminder_loop, salary_report_loop,
     tech_deadline_loop, tech_recurring_loop, monthly_reports_loop,
-    finance_loop, ai_loop,
+    finance_loop, ai_loop, it_events_loop,
 )
 
 
@@ -90,6 +90,16 @@ class ProfileUpdateMiddleware(BaseMiddleware):
             PROFILE_UPDATE_NOTICE, reply_markup=kb.profile_update_start_kb()
         )
         return None
+
+
+class FormConfigMiddleware(BaseMiddleware):
+    """📝 Anketa sozlamalari (savollar, tugmalar, smenalar) — admin/HR Mini App'da
+    o'zgartirsa ham bot bir necha soniyada yangisini ishlatadi (TTL kesh)."""
+
+    async def __call__(self, handler, event, data):
+        from services import form_config
+        await form_config.refresh()
+        return await handler(event, data)
 
 
 class LangMiddleware(BaseMiddleware):
@@ -190,6 +200,9 @@ async def main():
     # Til hamma joyda kerak — eng birinchi bo'lib aniqlanadi
     dp.message.outer_middleware(LangMiddleware())
     dp.callback_query.outer_middleware(LangMiddleware())
+    # Anketa savollari/tugmalari — bazadagi tahrirlangan holat (5 soniyalik kesh)
+    dp.message.outer_middleware(FormConfigMiddleware())
+    dp.callback_query.outer_middleware(FormConfigMiddleware())
     # Yangilash talabi menyu tugmalaridan oldin tekshiriladi
     dp.message.outer_middleware(ProfileUpdateMiddleware())
     dp.callback_query.outer_middleware(ProfileUpdateMiddleware())
@@ -221,6 +234,7 @@ async def main():
     monthly_reports_task = asyncio.create_task(monthly_reports_loop(bot))
     finance_task = asyncio.create_task(finance_loop(bot))
     ai_task = asyncio.create_task(ai_loop(bot))
+    it_events_task = asyncio.create_task(it_events_loop(bot))
     try:
         await dp.start_polling(bot)
     finally:
@@ -228,7 +242,8 @@ async def main():
                      it_report_task, dayoff_prompt_task, dayoff_report_task,
                      dayoff_reminder_task, attendance_reminder_task,
                      salary_report_task, tech_deadline_task, tech_recurring_task,
-                     monthly_reports_task, finance_task, ai_task):
+                     monthly_reports_task, finance_task, ai_task,
+                     it_events_task):
             task.cancel()
             try:
                 await task

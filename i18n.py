@@ -33,6 +33,39 @@ TEXTS = {
     },
     "btn.lang": {"uz": "🌐 Til", "ru": "🌐 Язык"},
 
+    # ---------- ⚙️ Sozlamalar (xodim eslatmalarini o'zi yoqadi/o'chiradi) ----------
+    "btn.settings": {"uz": "⚙️ Mening sozlamalarim", "ru": "⚙️ Мои настройки"},
+    "set.head": {
+        "uz": (
+            "⚙️ <b>Sozlamalar — eslatmalar</b>\n"
+            "━━━━━━━━━━━━\n"
+            "📲 <b>Verifiks eslatmasi</b> — {verifix}\n"
+            "Ish boshlanishidan 5 daqiqa oldin va 5 daqiqa keyin «Verifiksdan kirish "
+            "qiling», ish tugashida esa «chiqish qiling» degan xabar.\n\n"
+            "⏰ <b>Ish vaqti xabari</b> — {work}\n"
+            "«Ish vaqtingiz boshlandi / tugadi» degan xabar.\n"
+            "━━━━━━━━━━━━\n"
+            "Yoqish yoki o'chirish uchun tugmani bosing:"
+        ),
+        "ru": (
+            "⚙️ <b>Настройки — напоминания</b>\n"
+            "━━━━━━━━━━━━\n"
+            "📲 <b>Напоминание Verifix</b> — {verifix}\n"
+            "За 5 минут до и через 5 минут после начала работы — «отметьте вход в "
+            "Verifix», в конце рабочего дня — «отметьте выход».\n\n"
+            "⏰ <b>Сообщение о рабочем времени</b> — {work}\n"
+            "«Ваш рабочий день начался / закончился».\n"
+            "━━━━━━━━━━━━\n"
+            "Нажмите кнопку, чтобы включить или выключить:"
+        ),
+    },
+    "set.on": {"uz": "✅ yoqilgan", "ru": "✅ включено"},
+    "set.off": {"uz": "🔕 o'chirilgan", "ru": "🔕 выключено"},
+    "set.verifix": {"uz": "📲 Verifiks eslatmasi", "ru": "📲 Напоминание Verifix"},
+    "set.work": {"uz": "⏰ Ish vaqti xabari", "ru": "⏰ Рабочее время"},
+    "set.toggled_on": {"uz": "✅ Yoqildi", "ru": "✅ Включено"},
+    "set.toggled_off": {"uz": "🔕 O'chirildi", "ru": "🔕 Выключено"},
+
     # ---------- /start ----------
     "start.welcome": {
         "uz": (
@@ -122,6 +155,21 @@ TEXTS = {
             "В любой момент можно остановиться кнопкой «❌ Отмена».\n\n"
             "<b>Вопрос 1</b>\n👤 Введите ваши фамилию и имя.\n"
             "Пример: <i>Равшанова Робия</i>"
+        ),
+    },
+    # Kirish matni (1-savolsiz) — 1-savol alohida, tahrirlangan bo'lsa yangi matn bilan
+    "apply.intro_head": {
+        "uz": (
+            "📝 <b>Ishga ariza topshirish</b>\n\n"
+            "Assalomu alaykum! Ishga ariza topshirish uchun quyidagi savollarga "
+            "ketma-ket javob bering.\n"
+            "Istalgan payt «❌ Bekor qilish» tugmasi bilan to'xtatishingiz mumkin."
+        ),
+        "ru": (
+            "📝 <b>Подача заявки на работу</b>\n\n"
+            "Здравствуйте! Чтобы подать заявку, ответьте по порядку на следующие "
+            "вопросы.\n"
+            "В любой момент можно остановиться кнопкой «❌ Отмена»."
         ),
     },
     "apply.q_num": {"uz": "<b>{n}-savol</b>", "ru": "<b>Вопрос {n}</b>"},
@@ -322,6 +370,68 @@ TEXTS = {
               "Ответьте на вопросы — ваш запрос будет отправлен в отдел HR.\n\n"
               "<b>Вопрос 1</b>\n👤 Напишите вашу фамилию и имя.",
     },
+    "sreg.intro_head": {
+        "uz": "🏢 <b>Gulnora Farm hodimi ro'yxati</b>\n\n"
+              "Quyidagi savollarga javob bering — so'rovingiz HR bo'limiga boradi.",
+        "ru": "🏢 <b>Регистрация сотрудника Gulnora Farm</b>\n\n"
+              "Ответьте на вопросы — ваш запрос будет отправлен в отдел HR.",
+    },
+    "sreg.update_head": {
+        "uz": "🔄 <b>Ma'lumotlarni yangilash</b>\n\n"
+              "Savollarga <b>boshidan</b> javob bering — hozirgi holatingizni yozing.\n"
+              "Eski ma'lumotlaringiz o'chmaydi: siz anketani yakunlab tasdiqlaganingizdan "
+              "keyingina ular yangilanadi.",
+        "ru": "🔄 <b>Обновление данных</b>\n\n"
+              "Ответьте на вопросы <b>с начала</b> — укажите ваше текущее положение.\n"
+              "Старые данные не удалятся: они обновятся только после того, как вы "
+              "завершите и подтвердите анкету.",
+    },
+    "sreg.name_q": {
+        "uz": "👤 Ism-familiyangizni yozing.\nMisol: <i>Ravshanova Robiya</i>",
+        "ru": "👤 Напишите вашу фамилию и имя.\nПример: <i>Равшанова Робия</i>",
+    },
+    "sreg.parent_phone": {
+        "uz": "👪 <b>Ota yoki onangizning telefon raqamini</b> yozing.\n"
+              "Faqat <b>bitta</b> raqam, <b>+998</b> bilan va orada bo'sh joysiz.\n"
+              "Misol: <code>+998901234567</code>",
+        "ru": "👪 Напишите <b>номер телефона отца или матери</b>.\n"
+              "Только <b>один</b> номер, с <b>+998</b> и без пробелов.\n"
+              "Пример: <code>+998901234567</code>",
+    },
+    "sreg.photo_q": {
+        "uz": "📸 Oxirgi 10 kun ichida olingan rasmingizni yuboring "
+              "(shaxsingiz aniq ko'rinadigan surat).",
+        "ru": "📸 Пришлите ваше фото за последние 10 дней "
+              "(чтобы лицо было хорошо видно).",
+    },
+    "sreg.passport": {
+        "uz": "🪪 <b>Pasport yoki ID karta rasmi</b>\n"
+              "━━━━━━━━━━━━━\n"
+              "Hujjatingizning <b>oldi</b> va <b>orqa</b> tomonini yuboring.\n"
+              "• Ikkalasini <b>birdaniga (albom qilib)</b> yoki\n"
+              "• <b>alohida</b> — avval oldi, keyin orqa tomonini yuborishingiz mumkin.\n\n"
+              "🔒 Bu rasm faqat HR/rahbar panelida saqlanadi — <b>kanalga chiqmaydi</b>.\n"
+              "Ikkala rasmni yuborib bo'lgach «✅ Tayyor» tugmasini bosing.",
+        "ru": "🪪 <b>Фото паспорта или ID-карты</b>\n"
+              "━━━━━━━━━━━━━\n"
+              "Пришлите <b>лицевую</b> и <b>обратную</b> сторону документа.\n"
+              "• Обе сразу <b>(альбомом)</b> или\n"
+              "• <b>по отдельности</b> — сначала лицевую, затем обратную.\n\n"
+              "🔒 Фото хранится только в панели HR/руководителя — <b>в канал не "
+              "публикуется</b>.\nПосле отправки обоих фото нажмите «✅ Tayyor».",
+    },
+    "sreg.diploma": {
+        "uz": "🎓 <b>Diplom rasmi / hujjati</b>\n"
+              "━━━━━━━━━━━━━\n"
+              "Diplomingiz rasmini yoki fayl ko'rinishida yuboring.\n"
+              "🔒 Bu ham faqat HR/rahbar panelida saqlanadi.\n\n"
+              "Agar diplomingiz bo'lmasa «⏭ Diplomsiz davom etish» tugmasini bosing.",
+        "ru": "🎓 <b>Фото / файл диплома</b>\n"
+              "━━━━━━━━━━━━━\n"
+              "Пришлите фото диплома или файл.\n"
+              "🔒 Он тоже хранится только в панели HR/руководителя.\n\n"
+              "Если диплома нет — нажмите «⏭ Diplomsiz davom etish».",
+    },
     "sreg.birth": {
         "uz": "📅 Tug'ilgan sanangizni kiriting.\nFormat: <b>kun.oy.yil</b>\n"
               "Misol: <i>29.08.1995</i>",
@@ -496,6 +606,83 @@ CHOICES = {
 }
 
 
+# ==================== TAHRIRLANADIGAN TUGMALAR ====================
+# Admin/HR «📝 Anketa savollari» bo'limida tugma matnlarini o'zgartiradi, qo'shadi va
+# o'chiradi (services/form_config.py). Tahrirlangan ro'yxat shu yerga yoziladi —
+# `choices`, `canon`, `all_choice_values` avtomatik yangi tugmalarni ishlatadi.
+#
+# Har bir variantning doimiy `id`si bor. Eski (tahrirdan oldingi) matn bilan
+# kelgan javob ham shu id orqali taniladi.
+#
+# QULFLANGAN guruhlar: javob ma'nosi tizimda ishlatiladi (jins → male/female,
+# forma → yes/no, dam olish kuni → hafta kuni, kompyuter darajasi). Ularning faqat
+# KO'RINADIGAN matni o'zgaradi — bazaga avvalgidek asl qiymat yoziladi, tugma
+# qo'shib/o'chirib bo'lmaydi.
+LOCKED_CHOICE_GROUPS = frozenset({"gender", "uniform", "rest_day", "computer"})
+# Ma'nosi bor variantlar uchun aniq id (qolganlari d0, d1, ...)
+_DEFAULT_IDS = {
+    "gender": ("male", "female"),
+    "shift": ("morning", "evening", "any"),
+    "uniform": ("yes", "no"),
+}
+_CHOICE_OVERRIDES = {}
+
+
+def default_options(key):
+    """Guruhning standart (kodda yozilgan) variantlari: [{id, uz, ru}, ...]."""
+    ids = _DEFAULT_IDS.get(key, ())
+    out = []
+    for i, c in enumerate(CHOICES.get(key, [])):
+        oid = ids[i] if i < len(ids) else f"d{i}"
+        out.append({"id": oid, "uz": c["uz"], "ru": c.get("ru") or c["uz"]})
+    return out
+
+
+def options(key):
+    """Guruhning HOZIRGI variantlari (tahrirlangan bo'lsa — o'sha)."""
+    return _CHOICE_OVERRIDES.get(key) or default_options(key)
+
+
+def set_choice_overrides(mapping):
+    """services/form_config chaqiradi: {guruh: [{id, uz, ru}, ...]}."""
+    _CHOICE_OVERRIDES.clear()
+    for key, opts in (mapping or {}).items():
+        if key in CHOICES and opts:
+            _CHOICE_OVERRIDES[key] = [dict(o) for o in opts]
+
+
+def _find_option(key, text):
+    """Matnga mos variant (hozirgi yoki eski matni bo'yicha) yoki None."""
+    value = (text or "").strip()
+    if not value:
+        return None
+    current = options(key)
+    for o in current:
+        if value in (o.get("uz"), o.get("ru")):
+            return o
+    # Tahrirdan oldingi (standart) matn — id orqali hozirgi variantga
+    by_id = {o["id"]: o for o in current}
+    for d in default_options(key):
+        if value in (d["uz"], d["ru"]) and d["id"] in by_id:
+            return by_id[d["id"]]
+    return None
+
+
+def option_id(key, text):
+    """Javob qaysi variantga tegishli (id) — topilmasa None."""
+    o = _find_option(key, text)
+    return o["id"] if o else None
+
+
+def _stored(key, opt):
+    """Bazaga yoziladigan qiymat: qulflangan guruhda — asl (standart) matn."""
+    if key in LOCKED_CHOICE_GROUPS:
+        for d in default_options(key):
+            if d["id"] == opt["id"]:
+                return d["uz"]
+    return opt["uz"]
+
+
 # ==================== YORDAMCHI FUNKSIYALAR ====================
 def norm_lang(lang):
     """Noma'lum til kelsa — standart tilga qaytaradi."""
@@ -530,24 +717,24 @@ def tf(*keys):
 def choices(key, lang=None):
     """Tanlov guruhining berilgan tildagi variantlari (tugmalar uchun)."""
     lang = norm_lang(lang)
-    return [c.get(lang) or c["uz"] for c in CHOICES.get(key, [])]
+    return [c.get(lang) or c["uz"] for c in options(key)]
 
 
 def canon(key, text):
     """Har qanday tildagi javobni kanonik (o'zbekcha) ko'rinishga qaytaradi.
 
     Bazaga shu qiymat yoziladi — statistika va hisobotlar bir xil qiymat
-    bilan ishlashi uchun. Ro'yxatda topilmasa matn o'zgarishsiz qaytadi."""
+    bilan ishlashi uchun. Ro'yxatda topilmasa matn o'zgarishsiz qaytadi.
+    Qulflangan guruhda (jins, forma, dam olish kuni, kompyuter) — har doim asl
+    qiymat, tugma matni tahrirlangan bo'lsa ham."""
     value = (text or "").strip()
-    for c in CHOICES.get(key, []):
-        if value in (c.get("uz"), c.get("ru")):
-            return c["uz"]
-    return value
+    o = _find_option(key, value)
+    return _stored(key, o) if o else value
 
 
 def all_choice_values(key):
     """Guruhning barcha tildagi qiymatlari — javobni tekshirish uchun."""
     out = set()
-    for c in CHOICES.get(key, []):
-        out |= {v for v in c.values() if v}
+    for c in options(key):
+        out |= {c.get("uz"), c.get("ru")} - {None, ""}
     return out

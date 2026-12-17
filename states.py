@@ -406,3 +406,9 @@ class AIInterview(StatesGroup):
     """🤖 Nomzod HR bo'limining saralash savollariga javob yozmoqda (matn yoki ovoz).
     Yozishma bazada (ai_interviews) — bu holat faqat xabarlarni yo'naltiradi."""
     chat = State()
+
+
+class FormCfgEdit(StatesGroup):
+    """📝 Admin/HR anketa savoli, tugma yoki smena matnini yozmoqda.
+    Nima tahrirlanayotgani FSM ma'lumotida (`fc_edit`) — handlers/formcfg.py."""
+    text = State()

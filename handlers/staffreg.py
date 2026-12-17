@@ -5,6 +5,7 @@ kiritadi, so'ng ariza HR/Adminga tasdiq uchun yuboriladi. Tasdiqlangach xodimga
 tegishli rol va davomat paneli ochiladi.
 """
 import logging
+import re
 from datetime import datetime
 
 from aiogram import Router, F, Bot
@@ -19,7 +20,7 @@ from database.db import (
 )
 from states import StaffReg, StaffRegRejectForm
 import keyboards as kb
-from i18n import t, tf, canon
+from i18n import t, tf, canon, choices as i18n_choices
 from utils import (
     safe_send, staff_reg_text, uniform_label, now_tk, normalize_phone, PHONE_HINT,
     post_staff_reg_to_channel, PROFILE_UPDATE_NOTICE,
@@ -27,6 +28,7 @@ from utils import (
     esc, CAPTION_LIMIT, _tg_len,
 )
 from services import drafts, forms
+from services import form_config as fc
 from services import submit as submit_svc
 
 router = Router()
@@ -117,26 +119,14 @@ def _reg_summary(d):
 
 
 # ---------------- KIRISH ----------------
-FIRST_QUESTION = (
-    "<b>1-savol</b>\n👤 Ism-familiyangizni yozing.\nMisol: <i>Ravshanova Robiya</i>"
-)
+def _first_question(lang=None):
+    """1-savol (admin/HR tahrirlagan bo'lsa — yangi matn bilan)."""
+    return _q(1, lang, "full_name")
 
-REG_INTRO = (
-    "🏢 <b>Gulnora Farm hodimi sifatida ro'yxatdan o'tish</b>\n\n"
-    "Assalomu alaykum! Agar siz allaqachon Gulnora Farmda ishlayotgan bo'lsangiz, "
-    "quyidagi savollarga javob bering. Ma'lumotlaringiz HR bo'limiga tasdiqlash uchun "
-    "yuboriladi.\n"
-    "Istalgan payt «❌ Bekor qilish» tugmasi bilan to'xtatishingiz mumkin.\n\n"
-    + FIRST_QUESTION
-)
 
-UPDATE_INTRO = (
-    "🔄 <b>Ma'lumotlarni yangilash</b>\n\n"
-    "Savollarga <b>boshidan</b> javob bering — hozirgi holatingizni yozing.\n"
-    "Eski ma'lumotlaringiz o'chmaydi: siz anketani yakunlab tasdiqlaganingizdan "
-    "keyingina ular yangilanadi.\n\n"
-    + FIRST_QUESTION
-)
+def _intro(update_mode, lang=None):
+    head = t("sreg.update_head" if update_mode else "sreg.intro_head", lang)
+    return f"{head}\n\n{_first_question(lang)}"
 
 
 def _staff_form(update_mode):
@@ -164,7 +154,7 @@ async def _begin_staff_form(message: Message, state: FSMContext, update_mode=Fal
         return
     await state.set_state(StaffReg.full_name)
     await message.answer(
-        UPDATE_INTRO if update_mode else t("sreg.intro", lang),
+        _intro(update_mode, lang),
         reply_markup=kb.staff_photo_kb(lang),  # faqat Bekor qilish tugmasi
     )
 
@@ -185,64 +175,67 @@ async def staff_restart(call: CallbackQuery, state: FSMContext, lang: str = None
 
 
 # ---------------- SAVOLLARNI SO'RASH (qoralamadan davom etish uchun) ----------------
-def _q(n, lang, key):
-    return f"{t('apply.q_num', lang, n=n)}\n{t(key, lang)}"
+def _q(n, lang, step, default=None):
+    """«N-savol» + savol matni (admin/HR tahrirlagan bo'lsa — o'sha)."""
+    return f"{t('apply.q_num', lang, n=n)}\n{forms.bot_prompt(forms.STAFF, step, lang, default)}"
 
 
 async def _ask_staff_step(step, message: Message, state: FSMContext, lang=None):
     """`step` savolini so'raydi (holatni ham o'rnatadi)."""
     data = await state.get_data()
     if step == "photo":
-        return await _ask_photo(message, state)
+        return await _ask_photo(message, state, lang)
     if step == "passport":
-        return await _ask_passport(message, state)
+        return await _ask_passport(message, state, lang)
     if step == "diploma":
-        return await _ask_diploma(message, state)
+        return await _ask_diploma(message, state, lang)
     await state.set_state(getattr(StaffReg, step))
     if step == "full_name":
-        text, markup = FIRST_QUESTION, kb.staff_photo_kb(lang)
+        text, markup = _first_question(lang), kb.staff_photo_kb(lang)
     elif step == "birth_date":
-        text, markup = _q(2, lang, "sreg.birth"), kb.staff_photo_kb(lang)
+        text, markup = _q(2, lang, "birth_date"), kb.staff_photo_kb(lang)
     elif step == "phone":
-        text, markup = _q(3, lang, "sreg.phone"), kb.staff_photo_kb(lang)
+        text, markup = _q(3, lang, "phone"), kb.staff_photo_kb(lang)
     elif step == "parent_phone":
-        text = ("<b>3b-savol</b>\n👪 <b>Ota yoki onangizning telefon raqamini</b> yozing.\n"
-                f"Misol: <i>+998901234567</i>\n\n{PHONE_HINT}")
+        text = ("<b>3b-savol</b>\n" if lang != "ru" else "<b>Вопрос 3b</b>\n") + \
+            forms.bot_prompt(forms.STAFF, "parent_phone", lang)
         markup = kb.staff_photo_kb(lang)
     elif step == "role":
-        text = _q(4, lang, "sreg.role")
+        text = _q(4, lang, "role")
         markup = kb.staff_role_kb(await q.list_position_names())
     elif step == "address":
-        text, markup = _q(5, lang, "sreg.address"), kb.staff_photo_kb(lang)
+        text, markup = _q(5, lang, "address"), kb.staff_photo_kb(lang)
     elif step == "branch":
         branches = await q.list_branches()
         if branches:
-            text, markup = _q(6, lang, "sreg.branch"), kb.apply_branch_kb(branches)
+            text, markup = _q(6, lang, "branch"), kb.apply_branch_kb(branches)
         else:
-            text, markup = _q(6, lang, "sreg.branch_write"), kb.staff_photo_kb(lang)
+            text = _q(6, lang, "branch", t("sreg.branch_write", lang))
+            markup = kb.staff_photo_kb(lang)
     elif step == "shift":
-        text = (f"{_q(7, lang, 'sreg.shift')}\n\n"
-                f"{kb.STAFF_SHIFT_DAY} — odatda 08:00 - 17:00\n"
-                f"{kb.STAFF_SHIFT_NIGHT} — odatda 14:00 - 00:00\n"
-                f"{kb.STAFF_SHIFT_DOUBLE} — ikkala smena")
-        markup = kb.staff_shift_kb()
+        text = _q(7, lang, "shift")
+        if not forms.is_custom_prompt(forms.STAFF, "shift", lang):
+            # Smenalar va ularning ish vaqti — sozlamadan (admin/HR o'zgartiradi)
+            text += "\n\n" + esc(fc.shift_lines(lang))
+        markup = kb.staff_shift_kb(lang)
     elif step == "work_hours":
-        text = _q(8, lang, "sreg.work_hours")
-        markup = kb.staff_work_hours_kb(data.get("shift"))
+        text = _q(8, lang, "work_hours")
+        markup = kb.staff_work_hours_kb(data.get("shift"), lang)
     elif step == "salary":
-        text, markup = _q(9, lang, "sreg.salary"), kb.staff_photo_kb(lang)
+        text, markup = _q(9, lang, "salary"), kb.staff_photo_kb(lang)
     elif step == "rest_day":
-        text, markup = _q(10, lang, "sreg.rest_day"), kb.staff_rest_day_kb(lang)
+        text, markup = _q(10, lang, "rest_day"), kb.staff_rest_day_kb(lang)
     elif step == "uniform":
-        text, markup = _q(11, lang, "sreg.uniform"), kb.apply_uniform_kb(lang)
+        text, markup = _q(11, lang, "uniform"), kb.apply_uniform_kb(lang)
     elif step == "education":
-        text, markup = _q(12, lang, "sreg.education"), kb.staff_education_kb(lang)
+        text, markup = _q(12, lang, "education"), kb.staff_education_kb(lang)
     elif step == "since":
-        text, markup = _q(13, lang, "sreg.since"), kb.staff_since_kb(lang)
+        text, markup = _q(13, lang, "since"), kb.staff_since_kb(lang)
     elif step == "extra":
-        text = "<b>14-savol</b>\n" + (_extra_prompt(data.get("role"), data.get("position"))
-                                      or "🧩 Qo'shimcha ma'lumot:")
-        markup = kb.staff_photo_kb()
+        default = (_extra_prompt(data.get("role"), data.get("position"))
+                   or "🧩 Qo'shimcha ma'lumot:")
+        text = _q(14, lang, "extra", default)
+        markup = kb.staff_photo_kb(lang)
     else:
         raise ValueError(f"Noma'lum qadam: {step}")
     await message.answer(text, reply_markup=markup)
@@ -397,12 +390,12 @@ async def sr_branch(message: Message, state: FSMContext, lang: str = None):
 # 6) Smena
 @router.message(StaffReg.shift, F.text)
 async def sr_shift(message: Message, state: FSMContext, lang: str = None):
-    text = message.text.strip()
-    valid = (kb.STAFF_SHIFT_DAY, kb.STAFF_SHIFT_NIGHT, kb.STAFF_SHIFT_DOUBLE)
-    if text not in valid:
+    # Tugma (har qanday tilda, tahrirdan oldingi nom ham) → bazadagi nom
+    text = fc.staff_shift_canon(message.text)
+    if not text:
         await message.answer(
             t("common.pick_buttons", lang),
-            reply_markup=kb.staff_shift_kb(),
+            reply_markup=kb.staff_shift_kb(lang),
         )
         return
     data = await state.get_data()
@@ -426,8 +419,15 @@ async def sr_hours(message: Message, state: FSMContext, lang: str = None):
             reply_markup=kb.staff_photo_kb(lang),
         )
         return
-    hours = (text.replace("🕘", "").replace("🕗", "").replace("🕙", "")
-             .replace("🕑", "").replace("🔄", "").strip())
+    # Tugmadagi soat belgisi (🕒) va boshqa harflarsiz — faqat vaqt; «8-17» → «08:00 - 17:00»
+    hours = re.sub(r"^[^\d]+", "", text).strip()
+    if not hours or not any(c.isdigit() for c in hours):
+        await message.answer(
+            t("sreg.work_hours", lang),
+            reply_markup=kb.staff_work_hours_kb(shift, lang),
+        )
+        return
+    hours = fc.norm_hours(hours) or hours
     # Smena nomini ish vaqti bilan birga saqlaymiz (davomat vaqt regexiga ta'sir qilmaydi)
     shift_prefix = f"{shift} · " if shift else ""
     await state.update_data(work_hours=f"{shift_prefix}{hours}")
@@ -451,7 +451,7 @@ async def sr_rest(message: Message, state: FSMContext, lang: str = None):
 # 9) Forma
 @router.message(StaffReg.uniform, F.text)
 async def sr_uniform(message: Message, state: FSMContext, lang: str = None):
-    await state.update_data(uniform_status=uniform_status_from_text(message.text))
+    await state.update_data(uniform_status=forms.staff_uniform_status(message.text))
     await _continue_staff(message, state, lang)
 
 
@@ -459,7 +459,7 @@ async def sr_uniform(message: Message, state: FSMContext, lang: str = None):
 @router.message(StaffReg.education, F.text)
 async def sr_education(message: Message, state: FSMContext, lang: str = None):
     text = canon("education", message.text)
-    if text not in kb.STAFF_EDUCATION:
+    if text not in i18n_choices("education", "uz"):   # admin/HR tahrirlagan ro'yxat
         await message.answer(
             t("common.pick_buttons", lang),
             reply_markup=kb.staff_education_kb(lang),
@@ -472,8 +472,7 @@ async def sr_education(message: Message, state: FSMContext, lang: str = None):
 # 10) Necha yildan beri Gulnora Farmda ishlaydi (barcha yo'nalishlar uchun)
 @router.message(StaffReg.since, F.text)
 async def sr_since(message: Message, state: FSMContext, lang: str = None):
-    await state.update_data(since=message.text.replace("🟡", "").replace("🟠", "")
-                            .replace("🟢", "").replace("🔵", "").strip())
+    await state.update_data(since=forms.clean_since(message.text))
     # Rahbar/direktor bo'lsa «qo'shimcha» savol, aks holda rasm — `_continue_staff` hal qiladi
     await _continue_staff(message, state, lang)
 
@@ -485,12 +484,11 @@ async def sr_extra(message: Message, state: FSMContext, lang: str = None):
     await _continue_staff(message, state, lang)
 
 
-async def _ask_photo(message: Message, state: FSMContext):
+async def _ask_photo(message: Message, state: FSMContext, lang=None):
     await state.set_state(StaffReg.photo)
     await message.answer(
-        "📸 <b>Oxirgi savol</b>\nOxirgi 10 kun ichida olingan rasmingizni yuboring "
-        "(shaxsingiz aniq ko'rinadigan surat).",
-        reply_markup=kb.staff_photo_kb(),
+        forms.bot_prompt(forms.STAFF, "photo", lang),
+        reply_markup=kb.staff_photo_kb(lang),
     )
 
 
@@ -511,7 +509,7 @@ async def sr_photo_missing(message: Message):
 
 
 # ---------------- PASPORT / ID KARTA (maxfiy — kanalga chiqmaydi) ----------------
-async def _ask_passport(message: Message, state: FSMContext):
+async def _ask_passport(message: Message, state: FSMContext, lang=None):
     # Avval yuklangan rasm(lar) o'chirilmaydi — qoralamadan davom etilganda kerak
     await state.set_state(StaffReg.passport)
     have = len((await state.get_data()).get("passport_files") or [])
@@ -523,13 +521,7 @@ async def _ask_passport(message: Message, state: FSMContext):
         )
         return
     await message.answer(
-        "🪪 <b>Pasport yoki ID karta rasmi</b>\n"
-        "━━━━━━━━━━━━━\n"
-        "Hujjatingizning <b>oldi</b> va <b>orqa</b> tomonini yuboring.\n"
-        "• Ikkalasini <b>birdaniga (albom qilib)</b> yoki\n"
-        "• <b>alohida</b> — avval oldi, keyin orqa tomonini yuborishingiz mumkin.\n\n"
-        "🔒 Bu rasm faqat HR/rahbar panelida saqlanadi — <b>kanalga chiqmaydi</b>.\n"
-        "Ikkala rasmni yuborib bo'lgach «✅ Tayyor» tugmasini bosing.",
+        forms.bot_prompt(forms.STAFF, "passport", lang),
         reply_markup=kb.staff_passport_kb(),
     )
 
@@ -594,14 +586,10 @@ async def sr_passport_hint(message: Message):
 
 
 # ---------------- DIPLOM (maxfiy — kanalga chiqmaydi) ----------------
-async def _ask_diploma(message: Message, state: FSMContext):
+async def _ask_diploma(message: Message, state: FSMContext, lang=None):
     await state.set_state(StaffReg.diploma)
     await message.answer(
-        "🎓 <b>Diplom rasmi / hujjati</b>\n"
-        "━━━━━━━━━━━━━\n"
-        "Diplomingiz rasmini yoki fayl ko'rinishida yuboring.\n"
-        "🔒 Bu ham faqat HR/rahbar panelida saqlanadi.\n\n"
-        "Agar diplomingiz bo'lmasa «⏭ Diplomsiz davom etish» tugmasini bosing.",
+        forms.bot_prompt(forms.STAFF, "diploma", lang),
         reply_markup=kb.staff_diploma_kb(),
     )
 

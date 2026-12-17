@@ -24,14 +24,13 @@ def check_director(user):
 
 
 async def branch_scope(user):
-    """Admin — barcha filiallar (None). Direktor filialga biriktirilgan bo'lsa —
-    faqat o'sha filial (botdagi «👥 Filial xodimlari» qoidasi)."""
-    if user.get("role") == ROLE_ADMIN:
-        return None
-    if user.get("branch_id"):
-        return user["branch_id"]
-    profile = await q.get_employee_profile(user["id"])
-    return (profile or {}).get("branch_id")
+    """Direktor paneli doim butun kompaniya bo'yicha (None = barcha filiallar).
+
+    Avval filialga biriktirilgan direktor faqat o'z filialini ko'rardi — natijada
+    admin «📈 Direktor panel»ga kirganda bitta raqamlar, yangi tayinlangan direktor
+    boshqa raqamlar ko'rardi. Endi admin ham, har qanday direktor ham bir xil
+    ma'lumotni ko'radi (rol berishda tanlangan filial direktorni cheklamaydi)."""
+    return None
 
 
 # ================= 📊 STATISTIKA =================

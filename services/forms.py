@@ -22,7 +22,10 @@ from datetime import datetime
 from typing import Callable, Optional
 
 import keyboards as kb
-from i18n import CHOICES, all_choice_values, canon, choices as i18n_choices, norm_lang
+from i18n import (
+    CHOICES, all_choice_values, canon, choices as i18n_choices, norm_lang, option_id, t,
+)
+from services import form_config as fc
 from utils import normalize_phone, now_tk
 
 APPLY = "apply"
@@ -174,6 +177,74 @@ STAFF_STEPS = (
 STEPS = {APPLY: APPLY_STEPS, STAFF: STAFF_STEPS, STAFF_UPDATE: STAFF_STEPS}
 
 
+# ---------------- BOT SAVOL MATNLARI ----------------
+# Botda so'raladigan savol (i18n kaliti). Admin/HR «📝 Anketa savollari»da
+# o'zgartirsa — o'sha matn chiqadi (services/form_config), Mini App'da ham.
+PROMPT_KEYS = {
+    APPLY: {
+        "full_name": "apply.name_q", "birth_date": "apply.birth", "gender": "apply.gender",
+        "city": "apply.city", "district": "apply.district", "address": "apply.address",
+        "branch": "apply.branch", "position": "apply.position", "shift": "apply.shift",
+        "education": "apply.education", "exp_years": "apply.exp",
+        "prev_years": "apply.prev_years", "criminal": "apply.criminal",
+        "marital": "apply.marital", "children": "apply.children",
+        "prev_salary": "apply.prev_salary", "computer_level": "apply.computer",
+        "languages": "apply.languages", "work_intent": "apply.work_intent",
+        "reason": "apply.reason", "phone": "apply.phone", "photo": "apply.photo",
+        "resume": "apply.resume",
+    },
+    STAFF: {
+        "full_name": "sreg.name_q", "birth_date": "sreg.birth", "phone": "sreg.phone",
+        "parent_phone": "sreg.parent_phone", "role": "sreg.role", "address": "sreg.address",
+        "branch": "sreg.branch", "shift": "sreg.shift", "work_hours": "sreg.work_hours",
+        "salary": "sreg.salary", "rest_day": "sreg.rest_day", "uniform": "sreg.uniform",
+        "education": "sreg.education", "since": "sreg.since", "photo": "sreg.photo_q",
+        "passport": "sreg.passport", "diploma": "sreg.diploma",
+    },
+}
+# Savoli lavozim/rolga qarab o'zgaradigan qadamlar (standart matn kodda)
+DYNAMIC_PROMPTS = {
+    (APPLY, "position_extra"): ("🧩 Lavozimga qarab avtomatik savol (farmatsevt — hujjat holati, "
+                                "rahbar — jamoa hajmi va h.k.)",
+                                "🧩 Автоматический вопрос по должности"),
+    (STAFF, "extra"): ("🧩 Filial rahbari — nechta xodimni boshqaradi; direktor — nechta "
+                       "filialni boshqaradi", "🧩 Руководитель / директор — масштаб управления"),
+}
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _base_form(form):
+    return APPLY if form == APPLY else STAFF
+
+
+def default_prompt(form, key, lang=None):
+    """Standart savol matni — teglarsiz (muharrirda ko'rsatish uchun)."""
+    form = _base_form(form)
+    dyn = DYNAMIC_PROMPTS.get((form, key))
+    if dyn:
+        return dyn[1] if norm_lang(lang) == "ru" else dyn[0]
+    ikey = PROMPT_KEYS.get(form, {}).get(key)
+    if not ikey:
+        st = get_step(form, key)
+        return st.label(lang) if st else ""
+    return _TAG_RE.sub("", t(ikey, lang))
+
+
+def bot_prompt(form, key, lang=None, default=None):
+    """Botda chiqadigan savol (HTML): tahrirlangan bo'lsa — o'sha, aks holda standart."""
+    custom = fc.question_html(form, key, lang)
+    if custom:
+        return custom
+    if default is not None:
+        return default
+    ikey = PROMPT_KEYS.get(_base_form(form), {}).get(key)
+    return t(ikey, lang) if ikey else ""
+
+
+def is_custom_prompt(form, key, lang=None):
+    return fc.question(form, key, lang) is not None
+
+
 def steps(form):
     return STEPS[form]
 
@@ -246,6 +317,10 @@ def parse_birthdate(text):
 
 
 def gender_from_text(text):
+    # Tugma matni tahrirlangan bo'lsa ham — variant id si bo'yicha (male/female)
+    oid = option_id("gender", text)
+    if oid in ("male", "female"):
+        return oid
     lower = (text or "").lower()
     if "erkak" in lower or "👨" in lower or "муж" in lower:
         return "male"
@@ -255,6 +330,9 @@ def gender_from_text(text):
 
 
 def staff_uniform_status(text):
+    oid = option_id("uniform", text)
+    if oid in ("yes", "no"):
+        return oid
     lower = canon("uniform", text).lower()
     if "yo'q" in lower or "yoq" in lower or "kerak" in lower:
         return "no"
@@ -274,19 +352,14 @@ def position_extra_options(position, lang=None):
     return kb.position_extra_options(position, lang)
 
 
-def staff_shift_options():
-    return [kb.STAFF_SHIFT_DAY, kb.STAFF_SHIFT_NIGHT, kb.STAFF_SHIFT_DOUBLE]
+def staff_shift_options(lang=None):
+    """Xodim smenalari (foydalanuvchi tilida) — admin/HR tahrirlaydi."""
+    return fc.staff_shift_labels(lang)
 
 
 def work_hours_presets(shift):
     """Smena bo'yicha tayyor ish vaqtlari (toza «08:00 - 17:00» ko'rinishida)."""
-    day = kb.SHIFT_PRESETS[kb.STAFF_SHIFT_DAY][1]
-    night = kb.SHIFT_PRESETS[kb.STAFF_SHIFT_NIGHT][1]
-    if shift == kb.STAFF_SHIFT_DAY:
-        return [day]
-    if shift == kb.STAFF_SHIFT_NIGHT:
-        return [night]
-    return [day, night]
+    return fc.shift_hours(shift)
 
 
 def _branch_match(value, branches):
@@ -397,14 +470,15 @@ def validate(form, key, value, data, ctx, lang=None):
         if len(text) < 5 or not any(c.isdigit() for c in text):
             raise Invalid(_msg(lang, "Vaqtni yozing. Masalan: 08:00 - 17:00",
                                "Укажите время. Например: 08:00 - 17:00"))
-        return {"work_hours": f"{shift} · {text}"}
+        return {"work_hours": f"{shift} · {fc.norm_hours(text) or text}"}
     if st.kind == "choice":
         if form != APPLY and key == "shift":
-            if text not in staff_shift_options():
+            shift = fc.staff_shift_canon(text)
+            if not shift:
                 raise Invalid(pick)
             # Smena o'zgarsa — eski ish vaqti endi mos emas
-            out = {"shift": text}
-            if data.get("shift") and data.get("shift") != text:
+            out = {"shift": shift}
+            if data.get("shift") and data.get("shift") != shift:
                 out["work_hours"] = None
             return out
         if st.choices and text not in all_choice_values(st.choices):
@@ -426,7 +500,7 @@ def validate(form, key, value, data, ctx, lang=None):
 def _options(st, form, lang, ctx, data):
     if st.kind == "choice":
         if form != APPLY and st.key == "shift":
-            return staff_shift_options()
+            return staff_shift_options(lang)
         return i18n_choices(st.choices, lang)
     if st.kind == "city":
         return list(kb.REGION_DISTRICTS.keys())
@@ -445,7 +519,9 @@ def schema(form, lang, ctx, data=None):
     out = []
     for st in STEPS[form]:
         item = {
-            "key": st.key, "kind": st.kind, "label": st.label(lang), "hint": st.hint(lang),
+            "key": st.key, "kind": st.kind,
+            # Admin/HR tahrirlagan savol matni — bo'lmasa qisqa standart nom
+            "label": fc.question(form, st.key, lang) or st.label(lang), "hint": st.hint(lang),
             "required": st.required, "min_len": st.min_len,
             "active": st.is_active(data), "done": st.is_done(data),
         }
@@ -459,8 +535,9 @@ def schema(form, lang, ctx, data=None):
             item["options_by"] = {"position": {
                 n: position_extra_options(n, lang) for n in names}}
         if st.kind == "hours":
+            # Kalit — bazaga yozilgan smena nomi (uz), shuning uchun tilga bog'liq emas
             item["options_by"] = {"shift": {
-                s: work_hours_presets(s) for s in staff_shift_options()}}
+                s["uz"]: list(s["hours"]) for s in fc.staff_shifts()}}
         out.append(item)
     return out
 

@@ -170,6 +170,14 @@
       hFines: "Jarimalar (faqat ko'rish)", hFine: "Xodimga jarima yozish", hAdmBranches: "Dam olish hisobotiga kiritish",
       hUpdate: "Kim yangiladi, kim yo'q · eslatma", hReport: "Kadrlar harakati (14 → 14)",
       hItStaff: "Ism va filialni o'zgartirish", hNames: "Ism o'zgarishlari tarixi",
+      tItEvents: "✅ Ishga olindi / bo'shatildi", hItEvents: "Dasturlarga kiritish / o'chirish",
+      tMStaff: "🛠 Xodimlarni boshqarish", hMStaff: "Rol, maqom, filial, oylik, hujjatlar",
+      tDayoffRep: "🗓 Dam olish hisoboti",
+      itPending: "⏳ Kutilmoqda", itHiredP: "🟢 Ishga olindi", itLeftP: "🔴 Bo'shatildi",
+      itDone: "✅ Bajarilgan", itAll: "📋 Hammasi", evHired: "Ishga olindi", evLeft: "Ishdan bo'shatildi",
+      itEvHelp: "Yangi xodim ishga olinsa — uni dasturlarga kiriting; bo'shatilsa — dasturlardan o'chiring. Bajargach «✅ Bajarildi» ni bosing.",
+      itNothing: "Kutilayotgan ish yo'q — hammasi bajarilgan 🎉", itMarkDone: "✅ Bajarildi", itMarked: "✅ Bajarildi deb belgilandi",
+      itUndo: "↩️ Qaytarish", itUndoQ: "Bajarilmagan deb qaytarilsinmi?", itDoneBy: "Bajardi",
       hNew: "Qabul qiling yoki boshlang", hActive: "Boshlangan ishlar", hDone: "Tugatilgan ishlar",
       hCancelled: "Bekor qilinganlar", thisMonth: "Shu oy",
       // 🏢 Rahbar so'rovlari (HR)
@@ -336,6 +344,14 @@
       hFines: "Штрафы (только просмотр)", hFine: "Оштрафовать сотрудника", hAdmBranches: "Включение в отчёт выходных",
       hUpdate: "Кто обновил, кто нет · напоминание", hReport: "Движение кадров (14 → 14)",
       hItStaff: "Смена имени и филиала", hNames: "История смены имён",
+      tItEvents: "✅ Принят / уволен", hItEvents: "Внести в программы / удалить",
+      tMStaff: "🛠 Управление сотрудниками", hMStaff: "Роль, статус, филиал, оклад, документы",
+      tDayoffRep: "🗓 Отчёт по выходным",
+      itPending: "⏳ Ожидают", itHiredP: "🟢 Приняты", itLeftP: "🔴 Уволены",
+      itDone: "✅ Выполнено", itAll: "📋 Все", evHired: "Принят на работу", evLeft: "Уволен",
+      itEvHelp: "Нового сотрудника внесите в рабочие программы, уволенного — удалите из них. После этого нажмите «✅ Выполнено».",
+      itNothing: "Ожидающих задач нет — всё выполнено 🎉", itMarkDone: "✅ Выполнено", itMarked: "✅ Отмечено как выполнено",
+      itUndo: "↩️ Вернуть", itUndoQ: "Вернуть в «не выполнено»?", itDoneBy: "Выполнил(а)",
       hNew: "Примите или начните", hActive: "Начатые работы", hDone: "Завершённые работы",
       hCancelled: "Отменённые", thisMonth: "Этот месяц",
       tMgrReq: "🏢 Запросы руководителей", mrNew: "🆕 Новые", mrAccepted: "✅ Принятые", mrClosed: "🚫 Закрытые",
@@ -389,6 +405,7 @@
   /** 🤖 AI bo'limlari (ai.js) — yuklanmagan bo'lsa ham panel ishlayveradi. */
   const AI = () => window.GFAI || null;
   const X = () => window.GFX || null;     // 7-bosqich (extra.js): avans, vakansiyalar
+  const FC = () => window.GFForms || null; // 📝 anketa savollari/tugmalari/smenalar (formcfg.js)
   const AT = (key, ...a) => (AI() ? AI().A(key, ...a) : key);
 
   /** Panel ikki darajali: bo'lim tanlanmagan bo'lsa — plitkali MENYU chiziladi va null
@@ -741,6 +758,7 @@
     if (tab === "reg" && parts[1]) return hrStaffReg(Number(parts[1]));
     if (tab === "vacancies" && parts[1] && X()) return X().hrVacancyPage(parts[1]);
     if (tab === "chat" && parts[1] && AI()) return AI().hrChat(Number(parts[1]));
+    if (tab === "forms" && parts[1] && FC()) return FC().route("#/hr/forms", parts.slice(1));
     STATE.ret = tab ? `#/hr/${tab}` : null;
     const home = HR.home || (HR.home = await api("GET", "/hr"));
     HR.branches = home.branches;
@@ -756,6 +774,7 @@
       X() ? ["vacancies", X().X("tVac"), 0, X().X("hVac")] : null,
       X() ? ["advance", X().X("tAdvance"), 0, X().X("hAdvance")] : null,
       AI() ? ["pool", AT("tPool"), 0, AT("hPool")] : null,
+      FC() ? ["forms", FC().F("tForms"), 0, FC().F("hForms")] : null,
     ].filter(Boolean), tab, { summary: kpis([[T("kAppsToday"), c.apps_today, "#/hr/apps"],
       [T("kProbActive"), c.prob_active, "#/hr/probation"], [T("kEmployees"), c.employees, "#/hr/staff"]], "three") });
     HR.home = null;   // keyingi ochilishda yangi raqamlar
@@ -763,7 +782,7 @@
     const views = { regs: hrRegs, requests: hrRequests, mreq: hrMgrReqs, apps: hrApps, probation: hrProbation,
                     staff: hrStaff, dismissed: hrDismissed, broadcast: hrBroadcast,
                     update: (b) => updTracker(b, "/hr"), pool: (b) => AI().pool(b, parts[1]),
-                    chats: (b) => AI().chatList(b),
+                    chats: (b) => AI().chatList(b), forms: (b) => FC().list(b, "#/hr/forms"),
                     vacancies: (b) => X().hrVacancies(b), advance: (b) => X().hrAdvance(b) };
     await view(box, () => views[tab](box, home));
   };
@@ -1462,6 +1481,8 @@
   P.routes.director = async (parts) => {
     const tab = parts[0];
     if (tab === "emp" && parts[1]) return dirEmployee(Number(parts[1]));
+    if (tab === "forms" && parts[1] && FC()) return FC().route("#/director/forms", parts.slice(1));
+    STATE.ret = tab ? `#/director/${tab}` : null;
     const AN = window.GFAN;
     // Bosh sahifada (bo'lim tanlanmagan) — «Bu oy qisqacha» puls kartasi (asinxron yuklanadi)
     const pulseSlot = !tab && AN ? h("div", { class: "an-pulse-slot" }) : null;
@@ -1471,6 +1492,13 @@
       ["staff", T("tStaff"), 0, T("hStaffView")], ["fines", T("tFines"), 0, T("hFines")],
       ["fine", T("tFine"), 0, T("hFine")], ["reports", T("tReports"), 0, T("hReports")],
       AI() ? ["ai", AT("tDirAi"), 0, AT("hDirAi")] : null,
+      // 👑 Administratorning funksiyalari — direktorda ham (rol/maqom/filial, yangilash
+      // kampaniyasi, dam olish hisoboti, AI va anketa sozlamalari)
+      ["mstaff", T("tMStaff"), 0, T("hMStaff")],
+      ["update", T("tUpdate"), 0, T("hUpdate")],
+      ["dayoff", T("tDayoffRep"), 0, T("hAdmBranches")],
+      AI() ? ["aiset", AT("tAi"), 0, AT("hAi")] : null,
+      FC() ? ["forms", FC().F("tForms"), 0, FC().F("hForms")] : null,
     ].filter(Boolean), tab, { summary: pulseSlot });
     if (!box) {
       if (pulseSlot) AN.pulse().then((n) => { if (n) pulseSlot.replaceChildren(n); });
@@ -1478,7 +1506,9 @@
     }
     const views = { analytics: (b) => AN.view(b), stats: dirStats, branches: dirBranches, staff: dirStaff,
                     fines: (b) => finesControl(b, "director", false),
-                    fine: dirFine, reports: (b) => reportsView(b, "director"), ai: (b) => AI().director(b, parts[1]) };
+                    fine: dirFine, reports: (b) => reportsView(b, "director"), ai: (b) => AI().director(b, parts[1]),
+                    mstaff: (b) => hrStaff(b, null, { ret: "#/director/mstaff" }), update: admUpdate,
+                    dayoff: admBranches, aiset: (b) => AI().admin(b), forms: (b) => FC().list(b, "#/director/forms") };
     await view(box, () => views[tab](box));
   };
 
@@ -1577,15 +1607,18 @@
 
   P.routes.admin = async (parts) => {
     const tab = parts[0];
+    if (tab === "forms" && parts[1] && FC()) return FC().route("#/admin/forms", parts.slice(1));
     STATE.ret = tab ? `#/admin/${tab}` : null;
     const box = shell("admin", "👑", [
       ["stats", T("tStats"), 0, T("hStats")], ["branches", T("tBranches"), 0, T("hAdmBranches")],
       ["update", T("tUpdate"), 0, T("hUpdate")], ["staff", T("tStaff"), 0, T("hStaff")],
       AI() ? ["ai", AT("tAi"), 0, AT("hAi")] : null,
+      FC() ? ["forms", FC().F("tForms"), 0, FC().F("hForms")] : null,
     ].filter(Boolean), tab);
     if (!box) return;
     const views = { stats: admStats, branches: admBranches, update: admUpdate,
-                    staff: (b) => hrStaff(b, null, { ret: "#/admin/staff" }), ai: (b) => AI().admin(b) };
+                    staff: (b) => hrStaff(b, null, { ret: "#/admin/staff" }), ai: (b) => AI().admin(b),
+                    forms: (b) => FC().list(b, "#/admin/forms") };
     await view(box, () => views[tab](box));
   };
 
@@ -1868,12 +1901,56 @@
 
   P.routes.it = async (parts) => {
     const tab = parts[0];
-    const box = shell("it", "🖥", [["report", T("tReport"), 0, T("hReport")], ["staff", T("tStaff"), 0, T("hItStaff")],
+    // Menyuda «⏳ kutilmoqda» soni ko'rinsin (moliyadagi jarimalar kabi)
+    const pending = tab ? 0 : ((await api("GET", "/it/events")).counts || {}).pending || 0;
+    const box = shell("it", "🖥", [["events", T("tItEvents"), pending, T("hItEvents")],
+      ["report", T("tReport"), 0, T("hReport")], ["staff", T("tStaff"), 0, T("hItStaff")],
       ["names", T("tNames"), 0, T("hNames")]], tab);
     if (!box) return;
-    const views = { report: itReport, staff: itStaff, names: itNames };
+    const views = { events: itEvents, report: itReport, staff: itStaff, names: itNames };
     await view(box, () => views[tab](box));
   };
+
+  // ---- ✅ Ishga olindi / bo'shatildi: IT dasturlarga kiritadi → ✅ ----
+  async function itEvents(box, pageNo = 0) {
+    const status = STATE.itEvStatus || "pending";
+    const d = await api("GET", "/it/events" + qs({ status, page: pageNo }));
+    const c = d.counts;
+    const refresh = () => view(box, () => itEvents(box, status === "pending" ? 0 : pageNo));
+    const pick = (k) => { STATE.itEvStatus = k; view(box, () => itEvents(box)); };
+    fill(box,
+      kpis([[T("itPending"), c.pending, null, c.pending ? "warn" : null],
+            [T("itHiredP"), c.pending_hired], [T("itLeftP"), c.pending_left, null, c.pending_left ? "off" : null]], "three"),
+      subTabs([["pending", T("itPending"), c.pending], ["done", T("itDone")], ["all", T("itAll")]], status, pick),
+      status === "pending" ? notice(T("itEvHelp")) : null);
+    if (!d.items.length) {
+      return add(box, status === "pending" ? emptyEl(T("itNothing"), "🎉") : emptyEl());
+    }
+    d.items.forEach((e) => add(box, itEventCard(e, refresh)));
+    if (pageNo > 0 || d.has_next) {
+      const go = (n) => view(box, () => itEvents(box, n));
+      add(box, h("div", { class: "pager" },
+        h("button", { class: "btn secondary", type: "button", disabled: pageNo === 0, onclick: () => go(pageNo - 1) }, T("prev")),
+        h("button", { class: "btn secondary", type: "button", disabled: !d.has_next, onclick: () => go(pageNo + 1) }, T("next"))));
+    }
+  }
+  function itEventCard(e, refresh) {
+    const hired = e.type === "hired";
+    const title = h("span", { class: "req-head" }, h("span", null, `${e.done ? "✅" : "⏳"} ${e.full_name || "—"}`),
+      badge(hired ? T("evHired") : T("evLeft"), hired ? "ok" : "off"));
+    const metas = [
+      join(e.position, e.branch || T("noBranch")),
+      e.phone ? `📱 ${e.phone}` : null,
+      `🗓 ${join(dt(e.created_at), e.created_by, e.details)}`,
+      e.done ? `✅ ${T("itDoneBy")}: ${join(e.done_by, dt(e.done_at)) || "—"}` : `⏳ ${e.task}`,
+    ];
+    const btn = e.done
+      ? act(T("itUndo"), "secondary", () => api("POST", `/it/events/${e.id}/undo`),
+            { confirm: T("itUndoQ"), ok: T("saved"), after: refresh, refresh })
+      : act(T("itMarkDone"), "", () => api("POST", `/it/events/${e.id}/done`),
+            { ok: T("itMarked"), after: refresh, refresh });
+    return card(title, metas, [btn]);
+  }
 
   function itPeriod(title, p) {
     return [h("h2", null, `${title}: ${p.start} — ${p.end || "…"}`), kpis([

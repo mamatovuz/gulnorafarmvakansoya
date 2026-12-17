@@ -59,6 +59,7 @@
       todo_manager_requests: "Filial rahbarlari so'rovlari", todo_apps: "Yangi ish arizalari",
       todo_prob_awaiting: "Ishga chiqishi kutilmoqda", todo_fines_pending: "Ijro kutayotgan jarimalar",
       todo_tech_new: "Yangi texnik topshiriqlar", todo_tech_active: "Jarayondagi texnik ishlar",
+      todo_it_events: "Yangi/bo'shagan xodimni dasturlarga kiriting",
       todo_update: "Ma'lumotlaringizni yangilang", todo_draft_apply: "Arizani oxiriga yetkazing",
       todo_draft_staff_reg: "Ro'yxatdan o'tishni tugating",
       todo_interview: "HR bo'limi savollariga javob bering", todo_ai_strong: "🔥 Kuchli nomzodlar (AI)",
@@ -122,6 +123,12 @@
       eFinesHint: "Shu va o'tgan oy", eRequests: "So'rovlarim", eRequestsHint: "Yuborganlarim holati",
       eHr: "HR ga murojaat", eHrHint: "Ish vaqti, maosh, filial, boshqa", eDayoff: "Dam olish kuni",
       eDayoffHint: "Dam olish kunini almashtirish", eAdvance: "Avans", eAdvanceHint: "Shu oy avans so'rovi",
+      eSettings: "Sozlamalar", eSettingsHint: "Verifiks va ish vaqti eslatmalari",
+      setVerifix: "📲 Verifiks eslatmasi",
+      setVerifixHint: "Ish boshlanishidan 5 daqiqa oldin va keyin «Verifiksdan kirish qiling», ish oxirida «chiqish qiling» xabari",
+      setWork: "⏰ Ish vaqti xabari", setWorkHint: "«Ish vaqtingiz boshlandi / tugadi» xabari",
+      setNote: "Eslatmalar botga keladi. O'zingizga qulay bo'lsa — yoqing, kerak bo'lmasa — o'chiring.",
+      setOn: "✅ Yoqildi", setOff: "🔕 O'chirildi",
       today: "Bugun", tomorrow: "Ertaga", confirmed: "Tasdiqlangan", pending: "Tasdiqlanmagan",
       locked: "Yopilgan", comes: "keladi", notComes: "kelmaydi", restDay: "Doimiy dam kuni: {0}",
       tapToToggle: "Xodimni bosing: 🟢 keladi ⇄ 🔴 kelmaydi", confirmPlan: "Rejani tasdiqlash",
@@ -182,6 +189,7 @@
       todo_manager_requests: "Запросы руководителей филиалов", todo_apps: "Новые анкеты",
       todo_prob_awaiting: "Ожидается выход на работу", todo_fines_pending: "Штрафы ждут исполнения",
       todo_tech_new: "Новые технические задачи", todo_tech_active: "Технические работы в процессе",
+      todo_it_events: "Внесите нового/уволенного сотрудника в программы",
       todo_update: "Обновите свои данные", todo_draft_apply: "Завершите анкету",
       todo_draft_staff_reg: "Завершите регистрацию",
       todo_interview: "Ответьте на вопросы отдела кадров", todo_ai_strong: "🔥 Сильные кандидаты (AI)",
@@ -238,6 +246,12 @@
       eFinesHint: "Этот и прошлый месяц", eRequests: "Мои запросы", eRequestsHint: "Статус отправленных",
       eHr: "Обращение в HR", eHrHint: "Время, зарплата, филиал, другое", eDayoff: "Выходной день",
       eDayoffHint: "Сменить выходной день", eAdvance: "Аванс", eAdvanceHint: "Запрос аванса за месяц",
+      eSettings: "Настройки", eSettingsHint: "Напоминания Verifix и рабочего времени",
+      setVerifix: "📲 Напоминание Verifix",
+      setVerifixHint: "За 5 минут до и после начала работы — «отметьте вход в Verifix», в конце дня — «отметьте выход»",
+      setWork: "⏰ Рабочее время", setWorkHint: "Сообщение «рабочий день начался / закончился»",
+      setNote: "Напоминания приходят в бот. Включите, если удобно, или выключите, если не нужны.",
+      setOn: "✅ Включено", setOff: "🔕 Выключено",
       today: "Сегодня", tomorrow: "Завтра", confirmed: "Подтверждено", pending: "Не подтверждено",
       locked: "Закрыто", comes: "придёт", notComes: "не придёт", restDay: "Постоянный выходной: {0}",
       tapToToggle: "Нажмите на сотрудника: 🟢 придёт ⇄ 🔴 не придёт", confirmPlan: "Подтвердить план",
@@ -1468,6 +1482,7 @@
     ["profile", "👤", "eProfile", "eProfileHint"], ["fines", "💸", "eFines", "eFinesHint"],
     ["requests", "📋", "eRequests", "eRequestsHint"], ["hr", "📩", "eHr", "eHrHint"],
     ["dayoff", "🔄", "eDayoff", "eDayoffHint"], ["advance", "💵", "eAdvance", "eAdvanceHint"],
+    ["settings", "⚙️", "eSettings", "eSettingsHint"],
   ];
 
   async function renderEmployee(tab) {
@@ -1486,7 +1501,7 @@
     const content = h("div");
     mount(pageHead("#/employee", icon, t(title), t(hint)), content);
     const views = { profile: viewProfile, fines: viewMyFines, requests: viewMyRequests, hr: viewHrRequest, dayoff: viewDayoff,
-                    advance: (box) => window.GFX.employeeAdvance(box) };
+                    advance: (box) => window.GFX.employeeAdvance(box), settings: viewSettings };
     await views[key](content);
   }
 
@@ -1496,6 +1511,32 @@
       h("div", { class: "row plain" }, h("span", { class: "ico", "aria-hidden": "true" }, PROFILE_LABELS[k]),
         h("span", { class: "body" }, h("div", { class: "title" }, String(p[k])))))),
       h("div", { class: "stack" }, h("button", { class: "btn secondary", type: "button", onclick: () => go("#/form/staff_update") }, "🔄 " + t("staffUpdate"))));
+  }
+
+  /** ⚙️ Sozlamalar: Verifiks (±5 daqiqa) va ish vaqti eslatmalari — xodim o'zi yoqadi/o'chiradi. */
+  async function viewSettings(box) {
+    const prefs = await api("GET", "/employee/reminders");
+    const row = (kind, label, hint) => {
+      const sw = toggleSwitch(label, hint, prefs[kind]);
+      sw.input.addEventListener("change", async () => {
+        const want = sw.input.checked;
+        sw.input.disabled = true;
+        try {
+          const res = await api("PUT", "/employee/reminders", { [kind]: want });
+          sw.input.checked = !!res[kind];
+          haptic("light");
+          toast(res[kind] ? t("setOn") : t("setOff"));
+        } catch (e) {
+          sw.input.checked = !want;
+          toast(e.message, true);
+        } finally { sw.input.disabled = false; }
+      });
+      return sw.el;
+    };
+    box.replaceChildren(
+      h("div", { class: "notice" }, t("setNote")),
+      row("verifix", t("setVerifix"), t("setVerifixHint")),
+      row("work", t("setWork"), t("setWorkHint")));
   }
 
   async function viewMyFines(box) {

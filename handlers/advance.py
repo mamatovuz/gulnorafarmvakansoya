@@ -16,7 +16,7 @@ from aiogram.fsm.context import FSMContext
 
 from database import queries as q
 from database.db import (
-    ROLE_ADMIN, ROLE_HR, ROLE_ACCOUNTANT,
+    ROLE_ADMIN, ROLE_HR, ROLE_ACCOUNTANT, ROLE_DIRECTOR,
     ROLE_MANAGER, ROLE_PHARMACIST, ROLE_DIRECTOR, ROLE_EMPLOYEE,
 )
 from states import AdvanceForm, SettingsForm
@@ -55,7 +55,7 @@ HUMO_PREFIXES = adv.HUMO_PREFIXES
 
 async def _is_hr(tg_id):
     u = await q.get_user(tg_id)
-    return bool(u and u["role"] in (ROLE_HR, ROLE_ADMIN))
+    return bool(u and u["role"] in (ROLE_HR, ROLE_ADMIN, ROLE_DIRECTOR))
 
 
 async def _is_accountant(tg_id):

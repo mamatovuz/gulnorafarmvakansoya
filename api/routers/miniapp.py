@@ -197,6 +197,9 @@ async def vacancies(me=Depends(current_user)):
 
 # ================= ANKETALAR =================
 async def _form_ctx():
+    # Admin/HR tahrirlagan savollar, tugmalar va smenalar (bot bilan umumiy sozlama)
+    from services import form_config
+    await form_config.refresh()
     return {"branches": await q.list_branches(), "positions": await q.list_position_names()}
 
 
@@ -829,6 +832,9 @@ async def badges(me=Depends(current_user)):
         c = await q.tech_task_counts(tech_user_id=None if role == ROLE_ADMIN else user["id"])
         pack("tech", [("tech_new", c.get("new"), "#/tech/new"),
                       ("tech_active", c.get("active"), "#/tech/active")])
+    if role in PANEL_SECTIONS["it"]:
+        c = await q.it_event_counts()
+        pack("it", [("it_events", c.get("pending"), "#/it/events")])
     return ok(out)
 
 
@@ -905,6 +911,34 @@ async def employee_dayoff(body: DayoffBody, me=Depends(current_user)):
     _rate_limit(me["tg"], "submit")
     return ok({"id": await _emp(emp_svc.submit_dayoff, get_bot(), me["user"],
                                 body.to_day, body.reason)})
+
+
+# ---- ⚙️ Sozlamalar: Verifiks (±5 daqiqa) va ish vaqti eslatmalari — xodim o'zi ----
+class RemindersBody(BaseModel):
+    verifix: Optional[bool] = None
+    work: Optional[bool] = None
+
+
+def _not_candidate(me):
+    if (me["user"].get("role") or ROLE_CANDIDATE) == ROLE_CANDIDATE:
+        raise ApiError(403, "forbidden", "Sozlamalar faqat xodimlar uchun.")
+
+
+@router.get("/employee/reminders", summary="⚙️ Eslatma sozlamalari (Verifiks, ish vaqti)")
+async def employee_reminders(me=Depends(current_user)):
+    _not_candidate(me)
+    return ok(await q.get_reminder_prefs(me["tg"]))
+
+
+@router.put("/employee/reminders", summary="⚙️ Eslatmani yoqish / o'chirish")
+async def employee_reminders_set(body: RemindersBody, me=Depends(current_user)):
+    _not_candidate(me)
+    _rate_limit(me["tg"], "write")
+    for kind in q.REMINDER_KINDS:
+        value = getattr(body, kind, None)
+        if value is not None:
+            await q.set_reminder_pref(me["tg"], kind, value)
+    return ok(await q.get_reminder_prefs(me["tg"]))
 
 
 # ================= 📄 MENING ARIZALARIM (nomzod) · 🌐 TIL =================

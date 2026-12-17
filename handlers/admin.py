@@ -29,9 +29,13 @@ ROLE_NAMES = {
 }
 
 
+# Direktor administratorning barcha funksiyalaridan foydalanadi
+ADMIN_PANEL_ROLES = (ROLE_ADMIN, ROLE_DIRECTOR)
+
+
 async def is_admin(tg_id):
     u = await q.get_user(tg_id)
-    return u and u["role"] == ROLE_ADMIN
+    return u and u["role"] in ADMIN_PANEL_ROLES
 
 
 async def actor(tg_id):
@@ -674,6 +678,9 @@ async def adm_add(call: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data.startswith("adm_del:"))
 async def adm_del(call: CallbackQuery):
+    if not await is_admin(call.from_user.id):
+        await call.answer("⛔", show_alert=True)
+        return
     tg_id = int(call.data.split(":")[1])
     from config import SUPER_ADMINS
     if tg_id in SUPER_ADMINS:

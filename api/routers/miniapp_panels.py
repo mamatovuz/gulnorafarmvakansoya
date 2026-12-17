@@ -37,9 +37,19 @@ base.RATE_LIMITS.setdefault("report", (30, 600))
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+# API ruxsati bosh sahifa plitkalaridan (PANEL_SECTIONS) kengroq bo'lgan guruhlar.
+# Direktor administratorning barcha funksiyalaridan foydalanadi — ular «📈 Direktor
+# panel» ichida (alohida «👑 Administrator» plitkasi chiqmaydi).
+# «staff» — xodimlarni boshqarish (rol/maqom/filial/oylik/hujjat) va anketa sozlamalari.
+SECTION_ACCESS = {
+    "admin": ("admin", "director"),
+    "staff": ("hr", "admin", "director"),
+}
+
+
 def section(name):
-    """Bo'lim ruxsati: foydalanuvchi roli PANEL_SECTIONS[name] ichida bo'lsin."""
-    roles = PANEL_SECTIONS[name]
+    """Bo'lim ruxsati: foydalanuvchi roli PANEL_SECTIONS[name] (yoki SECTION_ACCESS) ichida."""
+    roles = SECTION_ACCESS.get(name) or PANEL_SECTIONS[name]
 
     async def dep(me=Depends(current_user)):
         if (me["user"].get("role") or "") not in roles:
@@ -229,36 +239,36 @@ async def hr_probation_arrival(pid: int, body: ArrivalBody, me=section("hr")):
 @router.get("/hr/employees", summary="HR: xodimlarni qidirish")
 async def hr_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
                        branch_id: Optional[int] = None, role: Optional[str] = None,
-                       me=section("hr")):
+                       me=section("staff")):
     return ok(await hr_panel.search_employees(q_, branch_id=branch_id, role=role))
 
 
 @router.get("/hr/employee-options", summary="HR: rol / maqom / filial variantlari")
-async def hr_employee_options(me=section("hr")):
+async def hr_employee_options(me=section("staff")):
     return ok({"roles": admin_panel.role_options(), "statuses": admin_panel.status_options(),
                "branches": [{"id": b["id"], "name": b["name"]} for b in await q.list_branches()]})
 
 
 @router.get("/hr/employees/{uid}", summary="HR: xodim profili")
-async def hr_employee(uid: int, me=section("hr")):
+async def hr_employee(uid: int, me=section("staff")):
     return ok(await _act(hr_panel.employee_detail(uid)))
 
 
 @router.post("/hr/employees/{uid}/role", summary="HR/Admin: rolni o'zgartirish")
-async def hr_employee_role(uid: int, body: RoleBody, me=section("hr")):
+async def hr_employee_role(uid: int, body: RoleBody, me=section("staff")):
     _write(me)
     return ok(await _act(admin_panel.set_role(_bot(), me["user"], me["tg"], uid, body.role)))
 
 
 @router.post("/hr/employees/{uid}/status", summary="HR/Admin: maqomni o'zgartirish")
-async def hr_employee_status(uid: int, body: StatusBody, me=section("hr")):
+async def hr_employee_status(uid: int, body: StatusBody, me=section("staff")):
     _write(me)
     return ok(await _act(admin_panel.set_status(_bot(), me["user"], me["tg"], uid,
                                                 body.status)))
 
 
 @router.post("/hr/employees/{uid}/branch", summary="HR/Admin: boshqa filialga ko'chirish")
-async def hr_employee_branch(uid: int, body: BranchBody, me=section("hr")):
+async def hr_employee_branch(uid: int, body: BranchBody, me=section("staff")):
     _write(me)
     return ok(await _act(admin_panel.set_branch(_bot(), me["user"], me["tg"], uid,
                                                 body.branch_id)))
@@ -434,7 +444,7 @@ async def hr_dismissed_rehire(did: int, body: RehireBody, me=section("hr")):
 
 
 @router.post("/hr/employees/{uid}/salary", summary="HR: 💰 oylik belgilash")
-async def hr_employee_salary(uid: int, body: SalaryBody, me=section("hr")):
+async def hr_employee_salary(uid: int, body: SalaryBody, me=section("staff")):
     _write(me)
     return ok(await _act(hiring.set_monthly_salary(_bot(), me["user"], me["tg"], uid,
                                                    body.value)))
@@ -442,7 +452,7 @@ async def hr_employee_salary(uid: int, body: SalaryBody, me=section("hr")):
 
 @router.post("/hr/employees/{uid}/documents",
              summary="HR: 🪪 pasport/diplomni bot chatiga yuborish (maxfiy)")
-async def hr_employee_documents(uid: int, me=section("hr")):
+async def hr_employee_documents(uid: int, me=section("staff")):
     _write(me)
     return ok(await _act(hiring.send_employee_documents(_bot(), me["user"], me["tg"], uid)))
 
@@ -851,6 +861,24 @@ async def it_move(uid: int, body: BranchBody, me=section("it")):
 @router.get("/it/name-changes", summary="IT: ism o'zgartirishlar (joriy davr)")
 async def it_name_changes(me=section("it")):
     return ok(await it_panel.name_changes())
+
+
+@router.get("/it/events", summary="IT: ✅ ishga olindi / bo'shatildi — dasturlarga kiritish ro'yxati")
+async def it_events(status: str = "pending", page: int = Query(0, ge=0, le=500),
+                    me=section("it")):
+    return ok(await it_panel.events(status, page))
+
+
+@router.post("/it/events/{eid}/done", summary="IT: ✅ bajarildi (dasturlarga kiritildi/o'chirildi)")
+async def it_event_done(eid: int, me=section("it")):
+    _write(me)
+    return ok(await _act(it_panel.set_done(me["user"], eid, True)))
+
+
+@router.post("/it/events/{eid}/undo", summary="IT: ↩️ bajarilmagan deb qaytarish")
+async def it_event_undo(eid: int, me=section("it")):
+    _write(me)
+    return ok(await _act(it_panel.set_done(me["user"], eid, False)))
 
 
 # =====================================================================

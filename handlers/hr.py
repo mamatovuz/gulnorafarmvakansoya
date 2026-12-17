@@ -39,8 +39,9 @@ router = Router()
 
 
 async def is_staff(tg_id):
+    """HR, admin va direktor (direktor — admin funksiyalari: xabarnoma, bo'shatish...)."""
     u = await q.get_user(tg_id)
-    return u and u["role"] in (ROLE_HR, ROLE_ADMIN)
+    return u and u["role"] in (ROLE_HR, ROLE_ADMIN, ROLE_DIRECTOR)
 
 
 async def actor(tg_id):
@@ -3555,7 +3556,7 @@ async def export_data(call: CallbackQuery, bot: Bot):
         await call.answer("⛔", show_alert=True)
         return
     kind = call.data.split(":")[1]
-    if kind == "users" and user["role"] != ROLE_ADMIN:
+    if kind == "users" and user["role"] not in (ROLE_ADMIN, ROLE_DIRECTOR):
         await call.answer("⛔ Faqat admin.", show_alert=True)
         return
     await call.answer("⏳ Tayyorlanmoqda...")

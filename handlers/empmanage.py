@@ -59,12 +59,13 @@ async def _save_passport_edit(target, state: FSMContext, uid, files, actor=None)
 
 async def _is_staff(tg_id):
     u = await q.get_user(tg_id)
-    return u and u["role"] in (ROLE_HR, ROLE_ADMIN)
+    return u and u["role"] in (ROLE_HR, ROLE_ADMIN, ROLE_DIRECTOR)
 
 
 async def _is_admin(tg_id):
+    """Admin va direktor (direktor administratorning barcha funksiyalaridan foydalanadi)."""
     u = await q.get_user(tg_id)
-    return u and u["role"] == ROLE_ADMIN
+    return u and u["role"] in (ROLE_ADMIN, ROLE_DIRECTOR)
 
 
 # ---------------- KIRISH ----------------

@@ -3,7 +3,7 @@ from aiogram import Dispatcher
 from handlers import (
     common, candidate, hr, admin, staff, staffreg, attendance, accountant,
     dayoff, positions, advance, it, salaryraise, dayoff_plan, hrrequest,
-    branchtransfer, empmanage, tech, reports, fines, ai_interview,
+    branchtransfer, empmanage, tech, reports, fines, ai_interview, formcfg,
 )
 
 
@@ -15,6 +15,8 @@ def register_all(dp: Dispatcher):
     dp.include_router(reports.router)
     # Jarimalar nazorati (ijro/bekor) — o'z FSM holati va tugmalari bilan
     dp.include_router(fines.router)
+    # 📝 Anketa savollari/tugmalari/smenalar muharriri (admin + HR) — o'z FSM holati bilan
+    dp.include_router(formcfg.router)
     dp.include_router(candidate.router)
     dp.include_router(hr.router)
     dp.include_router(admin.router)

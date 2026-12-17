@@ -4913,6 +4913,154 @@ async def list_hr_events(event_type, start_iso, end_iso=None, limit=50):
         await db.close()
 
 
+# ---------------- 🖥 IT: ISHGA OLINDI / BO'SHATILDI — ✅ BAJARILDI RO'YXATI ----------------
+# Yangi xodim ishga olinsa IT uni turli dasturlarga kiritadi, bo'shatilsa —
+# kirishlarini yopadi. Bajargach ✅ belgilaydi (moliyadagi «ijro etildi» kabi).
+IT_EVENT_TYPES = ("hired", "left")
+_IT_TYPES_SQL = "('hired','left')"
+
+_IT_EVENT_SELECT = f"""
+    SELECT e.id, e.event_type, e.user_id, e.full_name, e.branch_id, e.details,
+           e.created_at, e.it_done, e.it_done_at, e.it_done_by,
+           COALESCE(b.name, d.branch_name) AS branch_name,
+           COALESCE(ep.position, d.position) AS position,
+           COALESCE(u.phone, d.phone) AS phone,
+           dn.full_name AS done_by_name, cb.full_name AS created_by_name
+    FROM hr_events e
+    LEFT JOIN branches b ON b.id=e.branch_id
+    LEFT JOIN users u ON u.id=e.user_id
+    LEFT JOIN employee_profiles ep ON ep.user_id=e.user_id
+    LEFT JOIN dismissed_employees d
+           ON d.id=(SELECT MAX(id) FROM dismissed_employees WHERE user_id=e.user_id)
+    LEFT JOIN users dn ON dn.id=e.it_done_by
+    LEFT JOIN users cb ON cb.id=e.created_by
+    WHERE e.event_type IN {_IT_TYPES_SQL}"""
+
+
+async def list_it_events(status="pending", limit=30, offset=0):
+    """status: pending (✅ qo'yilmagan) / done / all — yangidan eskiga."""
+    sql = _IT_EVENT_SELECT
+    if status == "pending":
+        sql += " AND e.it_done=0"
+    elif status == "done":
+        sql += " AND e.it_done=1"
+    sql += " ORDER BY e.id DESC LIMIT ? OFFSET ?"
+    db = await _conn()
+    try:
+        cur = await db.execute(sql, (int(limit), int(offset)))
+        return [dict(r) for r in await cur.fetchall()]
+    finally:
+        await db.close()
+
+
+async def get_it_event(eid):
+    db = await _conn()
+    try:
+        cur = await db.execute(_IT_EVENT_SELECT + " AND e.id=?", (eid,))
+        row = await cur.fetchone()
+        return dict(row) if row else None
+    finally:
+        await db.close()
+
+
+async def it_event_counts():
+    """{"pending": .., "done": .., "pending_hired": .., "pending_left": ..}"""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            f"""SELECT SUM(CASE WHEN it_done=0 THEN 1 ELSE 0 END) AS pending,
+                       SUM(CASE WHEN it_done=1 THEN 1 ELSE 0 END) AS done,
+                       SUM(CASE WHEN it_done=0 AND event_type='hired' THEN 1 ELSE 0 END)
+                           AS pending_hired,
+                       SUM(CASE WHEN it_done=0 AND event_type='left' THEN 1 ELSE 0 END)
+                           AS pending_left
+                FROM hr_events WHERE event_type IN {_IT_TYPES_SQL}""")
+        row = dict(await cur.fetchone())
+        return {k: int(v or 0) for k, v in row.items()}
+    finally:
+        await db.close()
+
+
+async def set_it_event_done(eid, done, by_user_id=None):
+    """✅ belgisini qo'yadi (done=True) yoki olib tashlaydi. Atomik: holat
+    allaqachon shunday bo'lsa (boshqa IT xodim bosib ulgurgan) — False."""
+    db = await _conn()
+    try:
+        if done:
+            cur = await db.execute(
+                f"""UPDATE hr_events SET it_done=1, it_done_by=?,
+                       it_done_at=datetime('now','+5 hours')
+                    WHERE id=? AND it_done=0 AND event_type IN {_IT_TYPES_SQL}""",
+                (by_user_id, eid))
+        else:
+            cur = await db.execute(
+                f"""UPDATE hr_events SET it_done=0, it_done_by=NULL, it_done_at=NULL
+                    WHERE id=? AND it_done=1 AND event_type IN {_IT_TYPES_SQL}""",
+                (eid,))
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def claim_unnotified_it_events(limit=20):
+    """IT ga hali xabar qilinmagan yangi voqealar — olingan zahoti «xabar qilindi»
+    deb belgilanadi (ikki marta yuborilmasin)."""
+    db = await _conn()
+    try:
+        await _begin_write(db)
+        cur = await db.execute(
+            f"""SELECT id FROM hr_events WHERE it_notified=0 AND it_done=0
+                AND event_type IN {_IT_TYPES_SQL} ORDER BY id LIMIT ?""", (int(limit),))
+        ids = [r["id"] for r in await cur.fetchall()]
+        if ids:
+            await db.execute(
+                f"UPDATE hr_events SET it_notified=1 WHERE id IN ({','.join('?' * len(ids))})",
+                ids)
+        # Ro'yxatga kirmaydigan turlar (transferred...) uchun bayroq kerak emas
+        await db.execute(
+            f"UPDATE hr_events SET it_notified=1 WHERE it_notified=0 "
+            f"AND event_type NOT IN {_IT_TYPES_SQL}")
+        await db.commit()
+    finally:
+        await db.close()
+    return [e for e in [await get_it_event(i) for i in ids] if e]
+
+
+# ---------------- ⚙️ XODIM SOZLAMASI: ESLATMALAR ----------------
+REMINDER_KINDS = {"verifix": "remind_verifix", "work": "remind_work"}
+
+
+async def get_reminder_prefs(tg_id):
+    """{"verifix": True/False, "work": True/False} — standart: ikkalasi yoqilgan."""
+    u = await get_user(tg_id) or {}
+    return {k: u.get(col) is None or bool(u.get(col)) for k, col in REMINDER_KINDS.items()}
+
+
+async def set_reminder_pref(tg_id, kind, on):
+    col = REMINDER_KINDS[kind]   # noma'lum tur — KeyError (faqat ichki chaqiruv)
+    db = await _conn()
+    try:
+        await db.execute(f"UPDATE users SET {col}=? WHERE tg_id=?", (1 if on else 0, tg_id))
+        await db.commit()
+    finally:
+        await db.close()
+    return await get_reminder_prefs(tg_id)
+
+
+async def reminder_opt_outs():
+    """Eslatmani o'chirgan foydalanuvchilar: {tg_id: {"verifix": bool, "work": bool}}."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "SELECT tg_id, remind_verifix, remind_work FROM users "
+            "WHERE remind_verifix=0 OR remind_work=0")
+        return {r["tg_id"]: {"verifix": bool(r["remind_verifix"]), "work": bool(r["remind_work"])}
+                for r in await cur.fetchall()}
+    finally:
+        await db.close()
+
+
 async def count_active_probations(kind=None):
     db = await _conn()
     try:

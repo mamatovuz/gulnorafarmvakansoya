@@ -169,6 +169,47 @@ async def set_lang(call: CallbackQuery, state: FSMContext, bot: Bot):
     await call.answer()
 
 
+# ---------------- ⚙️ SOZLAMALAR: eslatmalarni yoqish / o'chirish ----------------
+def _settings_text(prefs, lang):
+    on, off = t("set.on", lang), t("set.off", lang)
+    return t("set.head", lang, verifix=on if prefs["verifix"] else off,
+             work=on if prefs["work"] else off)
+
+
+@router.message(tf("btn.settings"))
+async def reminder_settings(message: Message, state: FSMContext, lang: str = None):
+    """Xodim Verifiks (±5 daqiqa) va «ish vaqti boshlandi/tugadi» eslatmalarini
+    o'zi yoqadi yoki o'chiradi. Standart — ikkalasi yoqilgan."""
+    await state.clear()
+    user = await q.get_user(message.from_user.id)
+    if not user or user.get("role") == ROLE_CANDIDATE:
+        await message.answer(t("menu.main", lang))
+        return
+    prefs = await q.get_reminder_prefs(message.from_user.id)
+    await message.answer(_settings_text(prefs, lang),
+                         reply_markup=kb.reminder_settings_kb(prefs, lang))
+
+
+@router.callback_query(F.data.startswith("remset:"))
+async def reminder_toggle(call: CallbackQuery, lang: str = None):
+    kind = call.data.split(":", 1)[1]
+    if kind not in q.REMINDER_KINDS:
+        await call.answer()
+        return
+    user = await q.get_user(call.from_user.id)
+    if not user or user.get("role") == ROLE_CANDIDATE:
+        await call.answer("⛔", show_alert=True)
+        return
+    prefs = await q.get_reminder_prefs(call.from_user.id)
+    prefs = await q.set_reminder_pref(call.from_user.id, kind, not prefs[kind])
+    try:
+        await call.message.edit_text(_settings_text(prefs, lang),
+                                     reply_markup=kb.reminder_settings_kb(prefs, lang))
+    except Exception:
+        pass   # matn o'zgarmagan (tez-tez bosilgan)
+    await call.answer(t("set.toggled_on" if prefs[kind] else "set.toggled_off", lang))
+
+
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext, bot: Bot,
                     command: CommandObject = None, lang: str = None,

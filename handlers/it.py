@@ -105,9 +105,12 @@ async def it_panel(message: Message, state: FSMContext):
     await state.clear()
     trial_cnt = await q.count_active_probations(kind="trial")
     learner_cnt = await q.count_active_probations(kind="learner")
+    ev = await q.it_event_counts()
     await message.answer(
         "🖥 <b>IT xodim paneli</b>\n"
         "━━━━━━━━━━━━\n"
+        f"⏳ Dasturlarga kiritish kutilmoqda: <b>{ev['pending']}</b> ta "
+        f"(🟢 {ev['pending_hired']} · 🔴 {ev['pending_left']})\n"
         f"🧪 Sinov muddatidagilar: <b>{trial_cnt}</b> ta\n"
         f"🎓 O'rganuvchilar: <b>{learner_cnt}</b> ta\n"
         "━━━━━━━━━━━━\n"
@@ -325,3 +328,126 @@ async def it_name_changes(message: Message):
             f"  ({(e.get('created_at') or '')[:16]})"
         )
     await message.answer("\n".join(lines))
+
+
+# ---------------- ✅ ISHGA OLINDI / BO'SHATILDI — IT VAZIFASI ----------------
+# Yangi xodim ishga olinsa — IT uni dasturlarga kiritadi, bo'shatilsa — o'chiradi.
+# Bajarilgach ✅ qo'yiladi (moliyadagi «⏳ → ✅ ijro etildi» kabi). Yangi voqea
+# haqida IT ga xabar avtomatik keladi (services/reminders.py · it_events_loop).
+IT_EVENTS_BTN = kb.IT_EVENTS_BTN
+_ST_LABELS = {"pending": "⏳ Kutilmoqda", "done": "✅ Bajarilgan", "all": "📋 Hammasi"}
+
+
+def it_event_kb(e, back_status=None):
+    """Voqea kartochkasi tugmalari: ✅ Bajarildi / ↩️ Qaytarish (+ ro'yxatga)."""
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+    b = InlineKeyboardBuilder()
+    suffix = f":{back_status}" if back_status else ""
+    if e.get("it_done"):
+        b.button(text="↩️ Bajarilmagan deb qaytarish", callback_data=f"itev:undo:{e['id']}{suffix}")
+    else:
+        b.button(text="✅ Bajarildi", callback_data=f"itev:done:{e['id']}{suffix}")
+    if back_status:
+        b.button(text="⬅️ Ro'yxatga", callback_data=f"itevl:{back_status}:0")
+    b.adjust(1)
+    return b.as_markup()
+
+
+def _events_list_kb(data):
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+    from services import it_panel
+    b = InlineKeyboardBuilder()
+    c = data["counts"]
+    status, page = data["status"], data["page"]
+    tabs = (("pending", c["pending"]), ("done", c["done"]), ("all", None))
+    for st, n in tabs:
+        mark = "• " if st == status else ""
+        label = _ST_LABELS[st] + (f" ({n})" if n is not None else "")
+        b.button(text=mark + label, callback_data=f"itevl:{st}:0")
+    for e in data["items"]:
+        icon = "✅" if e["done"] else "⏳"
+        kind = "🟢" if e["type"] == "hired" else "🔴"
+        name = (e["full_name"] or "—")[:28]
+        b.button(text=f"{icon} {kind} {name} · {it_panel._dt(e['created_at'])[:10]}",
+                 callback_data=f"itev:view:{e['id']}:{status}")
+    nav = []
+    if page > 0:
+        b.button(text="‹ Oldingi", callback_data=f"itevl:{status}:{page - 1}")
+        nav.append(1)
+    if data["has_next"]:
+        b.button(text="Keyingi ›", callback_data=f"itevl:{status}:{page + 1}")
+        nav.append(1)
+    b.adjust(3, *([1] * len(data["items"])), *([len(nav)] if nav else []))
+    return b.as_markup()
+
+
+def _events_list_text(data):
+    c = data["counts"]
+    lines = [
+        "✅ <b>Ishga olindi / ishdan bo'shatildi</b>",
+        "━━━━━━━━━━━━",
+        "Yangi xodim ishga olinsa — uni dasturlarga kiriting; bo'shatilsa — "
+        "dasturlardan o'chiring. Bajargach «✅ Bajarildi» ni bosing.",
+        "",
+        f"⏳ Kutilmoqda: <b>{c['pending']}</b>  "
+        f"(🟢 {c['pending_hired']} ishga olindi · 🔴 {c['pending_left']} bo'shatildi)",
+        f"✅ Bajarilgan: <b>{c['done']}</b>",
+    ]
+    if not data["items"]:
+        lines += ["", "🎉 Kutilayotgan ish yo'q." if data["status"] == "pending"
+                  else "Hozircha ro'yxat bo'sh."]
+    return "\n".join(lines)
+
+
+@router.message(F.text == IT_EVENTS_BTN)
+async def it_events_menu(message: Message):
+    if not await _is_it(message.from_user.id):
+        return
+    from services import it_panel
+    data = await it_panel.events("pending", 0)
+    await message.answer(_events_list_text(data), reply_markup=_events_list_kb(data))
+
+
+@router.callback_query(F.data.startswith("itevl:"))
+async def it_events_list(call: CallbackQuery):
+    if not await _is_it(call.from_user.id):
+        await call.answer("⛔", show_alert=True)
+        return
+    from services import it_panel
+    _, status, page = call.data.split(":")
+    data = await it_panel.events(status, int(page))
+    try:
+        await call.message.edit_text(_events_list_text(data), reply_markup=_events_list_kb(data))
+    except Exception:
+        await call.message.answer(_events_list_text(data), reply_markup=_events_list_kb(data))
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("itev:"))
+async def it_event_action(call: CallbackQuery):
+    """itev:<view|done|undo>:<id>[:<ro'yxat holati>]"""
+    from services import it_panel
+    from services.manager import ActionError
+    parts = call.data.split(":")
+    action, eid = parts[1], int(parts[2])
+    back = parts[3] if len(parts) > 3 else None
+    user = await q.get_user(call.from_user.id)
+    if not user or user["role"] not in it_panel.IT_ROLES:
+        await call.answer("⛔ Faqat IT xodim uchun.", show_alert=True)
+        return
+    note = None
+    if action in ("done", "undo"):
+        try:
+            await it_panel.set_done(user, eid, done=(action == "done"))
+            note = "✅ Bajarildi deb belgilandi" if action == "done" else "↩️ Qaytarildi"
+        except ActionError as err:
+            note = err.message
+    e = await q.get_it_event(eid)
+    if not e:
+        await call.answer("Voqea topilmadi.", show_alert=True)
+        return
+    try:
+        await call.message.edit_text(it_panel.event_text(e), reply_markup=it_event_kb(e, back))
+    except Exception:
+        pass   # matn o'zgarmagan (masalan, boshqa IT xodim allaqachon belgilagan)
+    await call.answer(note or "")

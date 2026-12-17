@@ -149,6 +149,9 @@ def q_head(n, lang=None):
 
 def position_extra_prompt(position, lang=None):
     head = q_head(9, lang)
+    custom = forms.bot_prompt(forms.APPLY, "position_extra", lang, "")
+    if custom:   # admin/HR bitta umumiy savol yozgan
+        return f"{head}\n{custom}"
     p = (position or "").lower()
     ru = norm_lang(lang) == "ru"
     if "farm" in p:
@@ -199,7 +202,11 @@ async def _start_apply(message: Message, state: FSMContext, vacancy=None, lang=N
         await _continue(message, state, lang)
         return
     await state.set_state(Apply.full_name)
-    await message.answer(t("apply.intro", lang), reply_markup=kb.cancel_kb(lang))
+    # Kirish + 1-savol (savol admin/HR tahrirlagan bo'lsa — yangi matn bilan)
+    await message.answer(
+        f"{t('apply.intro_head', lang)}\n\n{q_head(1, lang)}\n"
+        f"{forms.bot_prompt(forms.APPLY, 'full_name', lang)}",
+        reply_markup=kb.cancel_kb(lang))
     # Xuddi shu anketa ilovada — bitta ekranda, tugmalar bilan tezroq
     app_kb = kb.miniapp_route_kb(
         "📱 Ilovada to'ldirish" if lang != "ru" else "📱 Заполнить в приложении",
@@ -344,7 +351,7 @@ async def _ask_step(step, message: Message, state: FSMContext, lang=None):
         await state.set_state(Apply.position)
         positions = await q.list_position_names()
         return await message.answer(
-            f"{q_head(8, lang)}\n{t('apply.position', lang)}",
+            f"{q_head(8, lang)}\n{forms.bot_prompt(forms.APPLY, 'position', lang)}",
             reply_markup=kb.apply_position_kb(positions),
         )
     if step == "position_extra":
@@ -359,7 +366,8 @@ async def _ask_step(step, message: Message, state: FSMContext, lang=None):
     data = await state.get_data()
     await state.set_state(st)
     head = f"{q_head(num, lang)}\n" if num else ""
-    await message.answer(head + t(key, lang), reply_markup=markup(lang, data))
+    await message.answer(head + forms.bot_prompt(forms.APPLY, step, lang, t(key, lang)),
+                         reply_markup=markup(lang, data))
 
 
 async def _continue(message: Message, state: FSMContext, lang=None):
@@ -406,7 +414,7 @@ async def a_birth(message: Message, state: FSMContext, lang: str = None):
 # 3) Jins — vakansiyaga moslikni aniqlashda ishlatiladi
 @router.message(Apply.gender, F.text)
 async def a_gender(message: Message, state: FSMContext, lang: str = None):
-    gender = gender_from_text(message.text)
+    gender = forms.gender_from_text(message.text)   # tahrirlangan tugma ham taniladi
     if not gender:
         await message.answer(
             t("apply.gender_bad", lang), reply_markup=kb.apply_gender_kb(lang)
@@ -464,12 +472,13 @@ async def _ask_branch(message: Message, state: FSMContext, lang=None):
     await state.set_state(Apply.branch)
     if branches:
         await message.answer(
-            f"{q_head(7, lang)}\n{t('apply.branch', lang)}",
+            f"{q_head(7, lang)}\n{forms.bot_prompt(forms.APPLY, 'branch', lang)}",
             reply_markup=kb.apply_branch_kb(branches),
         )
     else:
         await message.answer(
-            f"{q_head(7, lang)}\n{t('apply.branch_write', lang)}",
+            f"{q_head(7, lang)}\n"
+            f"{forms.bot_prompt(forms.APPLY, 'branch', lang, t('apply.branch_write', lang))}",
             reply_markup=kb.cancel_kb(lang),
         )
 
@@ -510,7 +519,7 @@ async def _ask_position_extra(message: Message, state: FSMContext, lang=None):
     position = data.get("position")
     await state.set_state(Apply.position_extra)
     await message.answer(
-        position_extra_prompt(position, lang),
+        position_extra_prompt(position, lang),   # tahrirlangan bo'lsa — o'sha matn
         reply_markup=kb.apply_position_extra_kb(position, lang),
     )
 
@@ -528,7 +537,7 @@ async def a_position_extra(message: Message, state: FSMContext, lang: str = None
 async def _ask_shift(message: Message, state: FSMContext, lang=None):
     await state.set_state(Apply.shift)
     await message.answer(
-        f"{q_head(10, lang)}\n{t('apply.shift', lang)}",
+        f"{q_head(10, lang)}\n{forms.bot_prompt(forms.APPLY, 'shift', lang)}",
         reply_markup=kb.apply_shift_kb(lang),
     )
 
@@ -653,7 +662,7 @@ async def _ask_photo(message: Message, state: FSMContext, lang=None):
     """Oxirgi 10 kunda tushgan rasm — majburiy."""
     await state.set_state(Apply.photo)
     await message.answer(
-        f"{q_head(22, lang)}\n{t('apply.photo', lang)}",
+        f"{q_head(22, lang)}\n{forms.bot_prompt(forms.APPLY, 'photo', lang)}",
         reply_markup=kb.cancel_kb(lang),
     )
 
@@ -675,7 +684,7 @@ async def a_photo_invalid(message: Message, lang: str = None):
 async def _ask_resume(message: Message, state: FSMContext, lang=None):
     await state.set_state(Apply.resume)
     await message.answer(
-        f"{q_head(23, lang)}\n{t('apply.resume', lang)}",
+        f"{q_head(23, lang)}\n{forms.bot_prompt(forms.APPLY, 'resume', lang)}",
         reply_markup=kb.apply_resume_kb(lang),
     )
 
@@ -764,6 +773,12 @@ EDIT_KEYBOARDS = {
     "prev_years": kb.apply_prev_years_kb,
     "computer_level": kb.apply_computer_kb,
     "work_intent": kb.apply_work_intent_kb,
+}
+# Maydon -> tugmalar guruhi (i18n CHOICES)
+EDIT_GROUPS = {
+    "shift": "shift", "education": "education", "criminal": "criminal",
+    "marital": "marital", "children": "children", "exp_years": "experience",
+    "prev_years": "prev_years", "computer_level": "computer", "work_intent": "work_intent",
 }
 
 
@@ -859,7 +874,10 @@ async def app_edit_save(message: Message, state: FSMContext):
             return
         await state.update_data(branch=name, _branch_id=bid)
     elif field == "uniform_status":
-        await state.update_data(uniform_status=uniform_status_from_text(value))
+        await state.update_data(uniform_status=forms.staff_uniform_status(value))
+    elif field in EDIT_GROUPS:
+        # Tugma (har qanday tilda / tahrirdan oldingi matn) → bazadagi kanonik qiymat
+        await state.update_data(**{field: canon(EDIT_GROUPS[field], value)})
     else:
         await state.update_data(**{field: value})
     await _back_to_summary(message, state)

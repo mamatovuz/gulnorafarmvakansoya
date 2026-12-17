@@ -56,7 +56,11 @@ EMP_MANAGE_BTN = "🛠 Ma'lumotlarni o'zgartirish"
 
 # Asosiy menyu tugmalari — bosilganda yarim qolgan FSM oqimi bekor qilinadi
 # (aks holda tugma matni ochiq anketa savoliga javob sifatida ketib qoladi).
+# 📝 Anketa savollari va tugmalari muharriri (admin + HR) — handlers/formcfg.py
+FORMCFG_BTN = "📝 Anketa savollari"
+
 MENU_ESCAPE_BUTTONS = {
+    FORMCFG_BTN,
     "👤 Mening profilim", "🔄 Dam olish kunini almashtirish", HR_REQUEST_BTN,
     MY_FINES_BTN,
     "💸 HR ga so'rov",  # eski nomdagi tugma (kesh qolgan klaviaturalar uchun)
@@ -74,6 +78,7 @@ MENU_ESCAPE_BUTTONS = {
     "📋 Kunlik dam olish tasdiqlari", "🛌 Kunlik dam olish",
     "🛌 Dam olish / sinov",
     MINIAPP_BTN,
+    "✅ Ishga olindi / bo'shatildi",   # IT_EVENTS_BTN (pastda e'lon qilingan)
 }
 # Tarjima qilinadigan asosiy menyu tugmalari — BARCHA tillardagi ko'rinishi.
 # Avval faqat o'zbekchasi bor edi: rus tilidagi xodim anketa o'rtasida
@@ -81,7 +86,7 @@ MENU_ESCAPE_BUTTONS = {
 # yozilib qolardi (masalan ism-familiya o'rniga).
 for _menu_key in ("btn.apply", "btn.staffreg", "btn.vacancies", "btn.my_apps",
                   "btn.profile", "btn.dayoff", "btn.hr_request", "btn.main_menu",
-                  "btn.lang"):
+                  "btn.lang", "btn.settings"):
     MENU_ESCAPE_BUTTONS.update(I18N_TEXTS[_menu_key].values())
 
 
@@ -118,6 +123,7 @@ def main_menu(role, has_applied=False, lang=None):
         b.button(text="💊 Farmatsevt panel")
     if role == ROLE_DIRECTOR:
         b.button(text="📈 Direktor panel")
+        b.button(text="👑 Admin panel")   # direktor — administratorning barcha funksiyalari
     if role == ROLE_ACCOUNTANT:
         b.button(text="🧮 Moliya bo'limi")
     if role == ROLE_IT:
@@ -138,10 +144,23 @@ def main_menu(role, has_applied=False, lang=None):
         b.button(text="🖥 IT xodim panel")
         b.button(text="🏢 Filial rahbari panel")
         b.button(text="🔧 Texnik xodim panel")
+    # ⚙️ Sozlamalar — Verifiks / ish vaqti eslatmalarini xodim o'zi yoqadi-o'chiradi
+    if role != ROLE_CANDIDATE:
+        b.button(text=t("btn.settings", lang))
     if MINIAPP_URL:
         b.button(text=MINIAPP_BTN)
     b.adjust(2, 2, 2, 2, 2, 2)
     return b.as_markup(resize_keyboard=True)
+
+
+def reminder_settings_kb(prefs, lang=None):
+    """⚙️ Sozlamalar: har eslatma uchun bitta tugma — bosilsa holati almashadi."""
+    b = InlineKeyboardBuilder()
+    for kind, key in (("verifix", "set.verifix"), ("work", "set.work")):
+        state = t("set.on" if prefs.get(kind, True) else "set.off", lang)
+        b.button(text=f"{t(key, lang)}: {state}", callback_data=f"remset:{kind}")
+    b.adjust(1)
+    return b.as_markup()
 
 
 def miniapp_open_kb(label="📱 Ilovani ochish"):
@@ -628,8 +647,9 @@ def hr_menu():
     b.button(text="🎓 Diplom statistikasi")
     b.button(text="🔧 Texnik ishlar")
     b.button(text="🔍 Qidiruv")
+    b.button(text=FORMCFG_BTN)
     b.button(text="🏠 Asosiy menyu")
-    b.adjust(2, 2, 2, 2, 2, 2, 2)
+    b.adjust(2, 2, 2, 2, 2, 2, 2, 1)
     return b.as_markup(resize_keyboard=True)
 
 
@@ -2001,8 +2021,9 @@ def director_menu():
     b.button(text="💸 Jarima qo'llash")
     b.button(text=FINES_STATUS_BTN)
     b.button(text=DIRECTOR_REPORTS_BTN)
+    b.button(text="👑 Admin panel")
     b.button(text="🏠 Asosiy menyu")
-    b.adjust(2, 2, 2, 2, 2, 2, 2, 2, 1)
+    b.adjust(2, 2, 2, 2, 2, 2, 1, 1)
     return b.as_markup(resize_keyboard=True)
 
 
@@ -2097,6 +2118,7 @@ def admin_menu():
     b.button(text="🔀 Filial almashtirish")
     b.button(text="🚫 Ishdan bo'shatish")
     b.button(text="♻️ Dublikatlar")
+    b.button(text=FORMCFG_BTN)
     b.button(text="🏠 Asosiy menyu")
     b.adjust(2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1)
     return b.as_markup(resize_keyboard=True)
@@ -2650,31 +2672,17 @@ SHIFT_PRESETS = {
 }
 
 
-def staff_shift_kb():
-    return _choices(
-        [STAFF_SHIFT_DAY, STAFF_SHIFT_NIGHT, STAFF_SHIFT_DOUBLE], row=2
-    )
+def staff_shift_kb(lang=None):
+    """Xodim smenalari — admin/HR «📝 Anketa savollari»da tahrirlaydi."""
+    from services import form_config as fc
+    return _choices(fc.staff_shift_labels(lang), row=2, lang=lang)
 
 
-def staff_work_hours_kb(shift=None):
-    """Tanlangan smenaga qarab standart vaqt + custom tugmasi."""
-    if shift == STAFF_SHIFT_DAY:
-        options = [SHIFT_PRESETS[STAFF_SHIFT_DAY][0], STAFF_HOURS_CUSTOM]
-    elif shift == STAFF_SHIFT_NIGHT:
-        options = [SHIFT_PRESETS[STAFF_SHIFT_NIGHT][0], STAFF_HOURS_CUSTOM]
-    elif shift == STAFF_SHIFT_DOUBLE:
-        options = [
-            SHIFT_PRESETS[STAFF_SHIFT_DAY][0],
-            SHIFT_PRESETS[STAFF_SHIFT_NIGHT][0],
-            STAFF_HOURS_CUSTOM,
-        ]
-    else:
-        options = [
-            SHIFT_PRESETS[STAFF_SHIFT_DAY][0],
-            SHIFT_PRESETS[STAFF_SHIFT_NIGHT][0],
-            STAFF_HOURS_CUSTOM,
-        ]
-    return _choices(options, row=2)
+def staff_work_hours_kb(shift=None, lang=None):
+    """Tanlangan smenaning tayyor ish vaqtlari (sozlamadan) + «Boshqa vaqt» tugmasi."""
+    from services import form_config as fc
+    options = [f"🕒 {h}" for h in fc.shift_hours(shift)] + [STAFF_HOURS_CUSTOM]
+    return _choices(options, row=2, lang=lang)
 
 
 def staff_rest_day_kb(lang=None):
@@ -3252,13 +3260,18 @@ def fines_status_list_kb(fines, status, scope, page, has_next):
 
 
 # ================= IT XODIM PANELI =================
+# Ishga olingan / bo'shatilgan xodimni dasturlarga kiritish — ✅ belgilanadi
+IT_EVENTS_BTN = "✅ Ishga olindi / bo'shatildi"
+
+
 def it_menu():
     b = ReplyKeyboardBuilder()
+    b.button(text=IT_EVENTS_BTN)
     b.button(text="📊 Oylik hisobot (14-sana)")
     b.button(text="👥 Xodimlar")
     b.button(text="✏️ Ism o'zgartirishlar")
     b.button(text="🏠 Asosiy menyu")
-    b.adjust(1, 2, 1)
+    b.adjust(1, 1, 2, 1)
     return b.as_markup(resize_keyboard=True)
 
 

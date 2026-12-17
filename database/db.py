@@ -997,6 +997,17 @@ USER_COLUMNS = {
     "name_locked": "INTEGER NOT NULL DEFAULT 0",
     # Interfeys tili: uz / ru. NULL => hali tanlanmagan (/start da so'raladi).
     "lang": "TEXT",
+    # ⚙️ Xodimning o'z sozlamasi: eslatmalarni o'zi yoqadi / o'chiradi (1 — yoqilgan)
+    "remind_verifix": "INTEGER NOT NULL DEFAULT 1",   # Verifiks: ish boshi/oxiri ±5 daqiqa
+    "remind_work": "INTEGER NOT NULL DEFAULT 1",      # «Ish vaqtingiz boshlandi/tugadi»
+}
+
+# 🖥 IT bo'limi: ishga olingan / bo'shatilgan xodimni dasturlarga kiritdi (✅) belgisi
+HR_EVENT_COLUMNS = {
+    "it_done": "INTEGER NOT NULL DEFAULT 0",
+    "it_done_by": "INTEGER",      # users.id — kim belgiladi
+    "it_done_at": "TEXT",
+    "it_notified": "INTEGER NOT NULL DEFAULT 0",   # IT ga «✅ Bajarildi» tugmali xabar ketdimi
 }
 
 BRANCH_COLUMNS = {
@@ -1301,6 +1312,22 @@ async def _migrate(db):
     existing = {row[1] for row in await cur.fetchall()}
     if existing and "amount" not in existing:
         await db.execute("ALTER TABLE advance_requests ADD COLUMN amount INTEGER")
+
+    cur = await db.execute("PRAGMA table_info(hr_events)")
+    existing = {row[1] for row in await cur.fetchall()}
+    if existing:
+        first_time = "it_done" not in existing
+        for col, coltype in HR_EVENT_COLUMNS.items():
+            if col not in existing:
+                await db.execute(f"ALTER TABLE hr_events ADD COLUMN {col} {coltype}")
+        if first_time:
+            # Funksiya qo'shilishidan oldingi eski voqealar IT ro'yxatini to'ldirib
+            # yubormasin — oxirgi 7 kundagilar «kutilmoqda» qoladi, qolgani bajarilgan.
+            await db.execute(
+                "UPDATE hr_events SET it_done=1 "
+                "WHERE created_at < datetime('now','+5 hours','-7 days')")
+            # Eski voqealar uchun IT ga xabar qayta yuborilmaydi
+            await db.execute("UPDATE hr_events SET it_notified=1")
 
     cur = await db.execute("PRAGMA table_info(tech_tasks)")
     existing = {row[1] for row in await cur.fetchall()}

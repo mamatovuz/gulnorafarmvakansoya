@@ -10,26 +10,29 @@ import asyncio
 
 from database import queries as q
 from database.db import (
-    ROLE_ADMIN, ROLE_HR, EMP_STATUS_LABELS, ES_REGULAR,
+    ROLE_ADMIN, ROLE_DIRECTOR, ROLE_HR, EMP_STATUS_LABELS, ES_REGULAR,
 )
 import keyboards as kb
 from services.manager import ActionError
 from utils import esc, safe_send, PROFILE_UPDATE_NOTICE
 
-STAFF_ROLES = (ROLE_HR, ROLE_ADMIN)
+# Direktor administratorning barcha funksiyalaridan foydalanadi (foydalanuvchi talabi:
+# «adminstratorda bor funksiyalar bu drektorda ham bolishi kere»).
+ADMIN_ROLES = (ROLE_ADMIN, ROLE_DIRECTOR)
+STAFF_ROLES = (ROLE_HR, ROLE_ADMIN, ROLE_DIRECTOR)
 ROLE_LABELS = dict(kb.EMP_MANAGE_ROLES)
 PROFILE_UPDATE_SCOPES = ("all", "branch", "one", "hr")
 SEND_PAUSE = 0.05   # ommaviy xabarlarda Telegram limitiga tushmaslik uchun
 
 
 def check_admin(user):
-    if not user or user.get("role") != ROLE_ADMIN:
-        raise ActionError("forbidden", "⛔ Faqat administrator uchun.")
+    if not user or user.get("role") not in ADMIN_ROLES:
+        raise ActionError("forbidden", "⛔ Faqat administrator yoki direktor uchun.")
 
 
 def check_staff(user):
     if not user or user.get("role") not in STAFF_ROLES:
-        raise ActionError("forbidden", "⛔ Faqat HR yoki administrator uchun.")
+        raise ActionError("forbidden", "⛔ Faqat HR, direktor yoki administrator uchun.")
 
 
 def _name(user):

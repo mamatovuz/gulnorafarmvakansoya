@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
 
 from database import queries as q
-from database.db import ROLE_ADMIN, ROLE_HR
+from database.db import ROLE_ADMIN, ROLE_DIRECTOR, ROLE_HR
 from states import PositionForm
 import keyboards as kb
 
@@ -18,7 +18,7 @@ router = Router()
 
 async def _can_manage(tg_id):
     u = await q.get_user(tg_id)
-    return u and u["role"] in (ROLE_ADMIN, ROLE_HR)
+    return u and u["role"] in (ROLE_ADMIN, ROLE_HR, ROLE_DIRECTOR)
 
 
 @router.message(F.text == "🏷 Lavozimlar")

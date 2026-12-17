@@ -1375,3 +1375,26 @@ button.kpi:active { transform: scale(.97); }
   .vz-bar, .an-fbar > i, .an-stack i, .sw { forced-color-adjust: none; border: 1px solid CanvasText; }
 }
 @media (prefers-reduced-motion: reduce) { .vz-bar, .an-fbar > i { transition: none; } }
+
+/* ---------- 📝 Anketa savollari muharriri (formcfg.js) ---------- */
+.fc-items { display: grid; gap: 10px; margin: 8px 0 4px; }
+.fc-item { display: flex; align-items: flex-start; gap: 8px; }
+.fc-num { flex: none; width: 24px; padding-top: 12px; text-align: center; color: var(--hint);
+          font-size: 13px; font-variant-numeric: tabular-nums; }
+.fc-fields { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.fc-fields .field { margin: 0; }
+.fc-move { flex: none; display: flex; gap: 6px; padding-top: 4px; }
+.req-head .fc-move { padding-top: 0; }
+.fc-hours { display: grid; gap: 8px; }
+.fc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fc-chips:empty { display: none; }
+.fc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; border-radius: 999px;
+           background: color-mix(in srgb, var(--accent) 12%, var(--section)); font-size: 14px;
+           font-variant-numeric: tabular-nums; }
+.fc-chip-x { border: 0; background: none; color: var(--hint); width: 26px; height: 26px; border-radius: 50%;
+             font-size: 18px; line-height: 1; cursor: pointer; position: relative; }
+.fc-chip-x::after { content: ""; position: absolute; inset: -8px; }        /* 42px bosish maydoni */
+.fc-chip-x:active { background: color-mix(in srgb, var(--off) 14%, transparent); color: var(--off); }
+.fc-add { display: flex; gap: 8px; align-items: center; }
+.fc-add .field { flex: 1; min-width: 0; margin: 0; }
+@media (max-width: 360px) { .fc-move { flex-direction: column; } }
