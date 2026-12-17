@@ -254,13 +254,14 @@ def test_salary_set_and_documents_permissions(env, bot):
     assert _post(env, "/hr/employees/7905/salary", body={"value": "6 000 000"}).status_code == 200
     assert _post(env, "/finance/employees/7905/salary/set", tg=HR_TG,
                  body={"value": "1"}).status_code == 403
-    # 🪪 Hujjatlar — HR, o'z filiali rahbari; boshqa filial rahbari / direktori — yo'q
+    # 🪪 Hujjatlar — HR, o'z filiali rahbari, direktor (admin kabi — barcha filiallar);
+    # boshqa filial rahbari — yo'q
     r = _post(env, "/hr/employees/7905/documents")
     assert r.status_code == 200 and r.json()["data"]["sent"] == 2
     assert any((m["text"] or "").startswith("🎓 Diplom") for m in _to(bot, HR_TG))
     assert _post(env, "/manager/employees/7905/documents", tg=MGR_TG).status_code == 200
     assert _post(env, "/manager/employees/7905/documents", tg=MGR2_TG).status_code == 403
-    assert _post(env, "/director/employees/7905/documents", tg=DIR_TG).status_code == 403
+    assert _post(env, "/director/employees/7905/documents", tg=DIR_TG).status_code == 200
     emps = env.get(f"{APP}/manager/employees", headers=H(MGR_TG)).json()["data"]
     assert emps[0]["has_documents"] is True and "passport_front" not in emps[0]
 

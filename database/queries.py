@@ -208,12 +208,23 @@ async def list_trust_notices(limit=30):
 
 
 async def get_trust_notice_readers(notice_id):
-    """Xabar qabul qiluvchilar ro'yxati (ko'rgan/ko'rmagan ajratish uchun)."""
+    """Xabar qabul qiluvchilar ro'yxati (ko'rgan/ko'rmagan ajratish uchun).
+
+    full_name — bot foydalanuvchisining hozirgi ismi (bo'lmasa yuborilgandagi ism),
+    branch_name — uning filiali (users yoki xodim profilidan)."""
     db = await _conn()
     try:
         cur = await db.execute(
-            "SELECT chat_id, full_name, seen, seen_at FROM trust_notice_reads "
-            "WHERE notice_id=? ORDER BY seen DESC, id ASC",
+            """SELECT r.chat_id, r.seen, r.seen_at,
+                      COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(r.full_name), ''))
+                          AS full_name,
+                      b.name AS branch_name
+                 FROM trust_notice_reads r
+                 LEFT JOIN users u ON u.tg_id = r.chat_id
+                 LEFT JOIN employee_profiles ep ON ep.user_id = u.id
+                 LEFT JOIN branches b ON b.id = COALESCE(u.branch_id, ep.branch_id)
+                WHERE r.notice_id=?
+                ORDER BY r.seen DESC, r.id ASC""",
             (int(notice_id),),
         )
         return [dict(r) for r in await cur.fetchall()]
@@ -1068,13 +1079,15 @@ async def get_employee_profile_by_tg(tg_id):
 
 
 async def search_employees(text=None, role=None, branch_id=None, limit=50,
-                           no_branch=False):
+                           no_branch=False, emp_status=None, uniform=None, diploma=None):
     """Xodimlarni qidiradi: ism / Telegram username / telefon bo'yicha,
     hamda rol va filial bo'yicha filtrlaydi.
 
     `text` bo'sh bo'lsa faqat filtrlar ishlaydi (masalan «Asaka filiali
     farmatsevtlari»). Qidiruv registrga bog'liq emas.
-    `no_branch=True` — faqat filiali biriktirilmagan (branch_id IS NULL) xodimlar."""
+    `no_branch=True` — faqat filiali biriktirilmagan (branch_id IS NULL) xodimlar.
+    `emp_status` — regular / trial / learner; `uniform` — yes / no / unknown;
+    `diploma` — yes / no / unknown (🎓 Diplom statistikasi bilan bir xil ma'noda)."""
     db = await _conn()
     try:
         sql = """SELECT ep.*, u.tg_id, u.full_name, u.username, u.phone,
@@ -1105,6 +1118,22 @@ async def search_employees(text=None, role=None, branch_id=None, limit=50,
             params.append(branch_id)
         if no_branch:
             sql += " AND ep.branch_id IS NULL"
+        if emp_status:
+            sql += " AND COALESCE(NULLIF(ep.emp_status,''),'regular')=?"
+            params.append(emp_status)
+        if uniform in ("yes", "no"):
+            sql += " AND ep.uniform_status=?"
+            params.append(uniform)
+        elif uniform == "unknown":
+            sql += " AND (ep.uniform_status IS NULL OR ep.uniform_status NOT IN ('yes','no'))"
+        if diploma == "yes":
+            sql += f" AND COALESCE(ep.education,'')<>'' AND ep.education NOT IN ({_ND_PH})"
+            params += [*NO_DIPLOMA_VALUES]
+        elif diploma == "no":
+            sql += f" AND ep.education IN ({_ND_PH})"
+            params += [*NO_DIPLOMA_VALUES]
+        elif diploma == "unknown":
+            sql += " AND COALESCE(ep.education,'')=''"
         # Filial rahbari (manager) va direktor doim ro'yxat boshida chiqadi,
         # so'ng qolganlari ism bo'yicha.
         sql += (
@@ -5365,6 +5394,42 @@ async def update_work_hours(user_id, work_hours):
             (work_hours, user_id),
         )
         await db.commit()
+    finally:
+        await db.close()
+
+
+async def remap_work_hours(remap):
+    """Smenalar tahriridan keyin xodimlar ish vaqtini yangilaydi.
+
+    `remap(work_hours, shift)` yangi qiymat yoki None qaytaradi. Xodim profillari
+    va hali ko'rib chiqilmagan ro'yxat so'rovlari (staff_regs, status='new')
+    yangilanadi. Ish vaqti o'zgargan xodimlar soni qaytadi."""
+    db = await _conn()
+    try:
+        cur = await db.execute(
+            "SELECT user_id, work_hours, shift FROM employee_profiles "
+            "WHERE COALESCE(work_hours, '') <> ''")
+        profiles = []
+        for r in await cur.fetchall():
+            new = remap(r["work_hours"], r["shift"])
+            if new:
+                profiles.append((new, r["user_id"]))
+        cur = await db.execute(
+            "SELECT id, work_hours FROM staff_regs "
+            "WHERE status='new' AND COALESCE(work_hours, '') <> ''")
+        regs = []
+        for r in await cur.fetchall():
+            new = remap(r["work_hours"], None)
+            if new:
+                regs.append((new, r["id"]))
+        if profiles:
+            await db.executemany(
+                "UPDATE employee_profiles SET work_hours=?, "
+                "updated_at=datetime('now','+5 hours') WHERE user_id=?", profiles)
+        if regs:
+            await db.executemany("UPDATE staff_regs SET work_hours=? WHERE id=?", regs)
+        await db.commit()
+        return len(profiles)
     finally:
         await db.close()
 

@@ -50,14 +50,14 @@ def _actor(me):
     return {"tg_id": me["tg"], "name": me["user"].get("full_name") or me["tg_name"]}
 
 
-async def _model(me):
+async def _model(me, **extra):
     await fc.refresh(force=True)
-    return ok(fc.editor_model(me["lang"]))
+    return ok({**fc.editor_model(me["lang"]), **extra})
 
 
 async def _run(coro):
     try:
-        await coro
+        return await coro
     except fc.Invalid as e:
         raise ApiError(422, "invalid", str(e))
 
@@ -98,12 +98,13 @@ async def reset_choices(group: str, me=section("staff")):
 @router.put("/shifts", summary="Xodim ro'yxati: smenalar va ish vaqtlari")
 async def set_shifts(body: ShiftsBody, me=section("staff")):
     _rate_limit(me["tg"], "write")
-    await _run(fc.set_shifts([s.model_dump() for s in body.shifts], actor=_actor(me)))
-    return await _model(me)
+    res = await _run(fc.set_shifts([s.model_dump() for s in body.shifts], actor=_actor(me)))
+    # Smena nomi / vaqti o'zgarsa — shu smenadagi xodimlar ish vaqti ham yangilanadi
+    return await _model(me, employees_updated=res["updated"])
 
 
 @router.delete("/shifts", summary="Smenalarni standart holatga qaytarish")
 async def reset_shifts(me=section("staff")):
     _rate_limit(me["tg"], "write")
-    await _run(fc.reset_shifts(actor=_actor(me)))
-    return await _model(me)
+    updated = await _run(fc.reset_shifts(actor=_actor(me)))
+    return await _model(me, employees_updated=updated)

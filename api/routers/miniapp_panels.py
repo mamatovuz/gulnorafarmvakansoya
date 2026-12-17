@@ -44,7 +44,20 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 SECTION_ACCESS = {
     "admin": ("admin", "director"),
     "staff": ("hr", "admin", "director"),
+    # 🔎 xodim qidiruvi filtrlari — xodimlar ro'yxati bor barcha panellar
+    "people": ("hr", "admin", "director", "accountant"),
 }
+
+
+def emp_filters(q_: Optional[str] = Query(None, alias="q", max_length=100),
+                branch_id: Optional[int] = Query(None, ge=0, description="0 — filiali yo'qlar"),
+                role: Optional[str] = Query(None, max_length=20),
+                status: Optional[str] = Query(None, max_length=20, description="regular / trial / learner"),
+                uniform: Optional[str] = Query(None, max_length=20, description="yes / no / unknown"),
+                diploma: Optional[str] = Query(None, max_length=20, description="yes / no / unknown")):
+    """Botdagi «🔍 Xodim qidirish» filtrlari: matn, filial, lavozim + maqom, forma, diplom."""
+    return {"text": q_, "branch_id": branch_id, "role": role, "status": status,
+            "uniform": uniform, "diploma": diploma}
 
 
 def section(name):
@@ -236,11 +249,14 @@ async def hr_probation_arrival(pid: int, body: ArrivalBody, me=section("hr")):
     return ok({"id": pid, "arrived": body.arrived})
 
 
-@router.get("/hr/employees", summary="HR: xodimlarni qidirish")
-async def hr_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
-                       branch_id: Optional[int] = None, role: Optional[str] = None,
-                       me=section("staff")):
-    return ok(await hr_panel.search_employees(q_, branch_id=branch_id, role=role))
+@router.get("/hr/employees", summary="HR: xodimlarni qidirish (filtrlar bilan)")
+async def hr_employees(f: dict = Depends(emp_filters), me=section("staff")):
+    return ok(await _act(hr_panel.search_employees(**f)))
+
+
+@router.get("/employee-filters", summary="Xodim qidiruvi filtrlari: lavozim, maqom, forma, diplom, filial")
+async def employee_filters(me=section("people")):
+    return ok(await hr_panel.employee_filter_options())
 
 
 @router.get("/hr/employee-options", summary="HR: rol / maqom / filial variantlari")
@@ -544,10 +560,9 @@ async def finance_digest_execute(uid: int, start: Optional[str] = Query(None, ma
     return ok({"user_id": uid, "executed": done})
 
 
-@router.get("/finance/employees", summary="Moliya: xodim qidirish")
-async def finance_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
-                            branch_id: Optional[int] = None, me=section("finance")):
-    return ok(await hr_panel.search_employees(q_, branch_id=branch_id))
+@router.get("/finance/employees", summary="Moliya: xodim qidirish (filtrlar bilan)")
+async def finance_employees(f: dict = Depends(emp_filters), me=section("finance")):
+    return ok(await _act(hr_panel.search_employees(**f)))
 
 
 @router.get("/finance/employees/{uid}/salary", summary="Moliya: yakuniy oylik hisobi")
@@ -660,10 +675,8 @@ async def director_branches(me=section("director")):
 
 
 @router.get("/director/employees", summary="Direktor: xodimlar (filial cheklovi bilan)")
-async def director_employees(q_: Optional[str] = Query(None, alias="q", max_length=100),
-                             branch_id: Optional[int] = None, role: Optional[str] = None,
-                             me=section("director")):
-    return ok(await _act(director.search(me["user"], q_, branch_id, role)))
+async def director_employees(f: dict = Depends(emp_filters), me=section("director")):
+    return ok(await _act(director.search(me["user"], **f)))
 
 
 @router.get("/director/employees/{uid}", summary="Direktor: xodim profili")

@@ -446,10 +446,55 @@ def employee_profile(p):
     return data
 
 
-async def search_employees(text=None, branch_id=None, role=None, no_branch=False, limit=100):
+# ---------- 🔎 Xodim qidiruvi filtrlari ----------
+# Botdagi «🔍 Xodim qidirish» (ism / filial / lavozim) + «👕 Forma nazorati»,
+# «🎓 Diplom statistikasi», sinov paneli maqomi va «filiali yo'q» ro'yxatlari bitta joyda.
+UNIFORM_FILTERS = {"yes": "👕 Forma bor", "no": "🚫 Forma yo'q", "unknown": "➖ Forma noma'lum"}
+DIPLOMA_FILTERS = {"yes": "🎓 Diplomi bor", "no": "❌ Diplomi yo'q", "unknown": "➖ Ko'rsatilmagan"}
+SEARCH_LIMIT = 200
+
+
+def _filter_roles():
+    roles = list(kb.EMP_MANAGE_ROLES)
+    if not any(r == "tech" for r, _ in roles):
+        roles.append(("tech", "🔧 Texnik xodim"))
+    return roles
+
+
+async def employee_filter_options():
+    """Mini App qidiruv filtrlari uchun variantlar (HR, admin, direktor, moliya)."""
+    return {
+        "roles": [{"value": r, "label": label} for r, label in _filter_roles()],
+        "statuses": [{"value": k, "label": v} for k, v in EMP_STATUS_LABELS.items()],
+        "uniforms": [{"value": k, "label": v} for k, v in UNIFORM_FILTERS.items()],
+        "diplomas": [{"value": k, "label": v} for k, v in DIPLOMA_FILTERS.items()],
+        "branches": [{"id": b["id"], "name": b["name"]} for b in await q.list_branches()],
+    }
+
+
+def emp_filter_kwargs(role=None, status=None, uniform=None, diploma=None):
+    """So'rovdagi filtr qiymatlarini tekshiradi → `q.search_employees` argumentlari."""
+    def pick(value, allowed, what):
+        value = (value or "").strip() or None
+        if value and value not in allowed:
+            raise ActionError("invalid", f"Noma'lum {what}: {value}")
+        return value
+    return {
+        "role": pick(role, {r for r, _ in _filter_roles()}, "lavozim"),
+        "emp_status": pick(status, EMP_STATUS_LABELS, "maqom"),
+        "uniform": pick(uniform, UNIFORM_FILTERS, "forma holati"),
+        "diploma": pick(diploma, DIPLOMA_FILTERS, "diplom holati"),
+    }
+
+
+async def search_employees(text=None, branch_id=None, role=None, no_branch=False, limit=SEARCH_LIMIT,
+                           status=None, uniform=None, diploma=None):
+    """`branch_id=0` — filiali biriktirilmagan xodimlar."""
     text = (text or "").strip()[:100] or None
-    rows = await q.search_employees(text=text, role=role or None, branch_id=branch_id or None,
-                                    no_branch=no_branch, limit=limit)
+    if branch_id == 0:
+        no_branch, branch_id = True, None
+    rows = await q.search_employees(text=text, branch_id=branch_id or None, no_branch=no_branch,
+                                    limit=limit, **emp_filter_kwargs(role, status, uniform, diploma))
     return [employee_brief(p) for p in rows]
 
 

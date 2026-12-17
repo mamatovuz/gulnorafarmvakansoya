@@ -22,6 +22,9 @@
       som: "so'm", total: "Jami", refresh: "Yangilash", search: "Qidirish", searchPh: "Ism, telefon, lavozim…",
       empty: "Hozircha hech narsa yo'q.", nothingFound: "Hech kim topilmadi.", error: "Xatolik yuz berdi",
       approve: "Tasdiqlash", reject: "Rad etish", send: "Yuborish", cancel: "Bekor qilish",
+      efFilters: "Filtrlar", efAll: "Barchasi", efBranch: "🏢 Filial", efRole: "💼 Lavozim",
+      efStatus: "🏷 Maqom", efUniform: "👕 Forma", efDiploma: "🎓 Diplom", efClear: "↺ Tozalash",
+      efFound: "👥 Topildi: {0} ta", efRemove: "Filtrni olib tashlash",
       reasonPh: "Sababini yozing (xodimga yuboriladi)", reasonReq: "Sababini yozing.",
       done: "Bajarildi ✅", approved: "Tasdiqlandi ✅", rejected: "Rad etildi", sent: "Yuborildi ✅",
       saved: "Saqlandi ✅", handledRefresh: "Ro'yxat yangilandi.", allBranches: "Barcha filiallar",
@@ -207,6 +210,9 @@
       som: "сум", total: "Всего", refresh: "Обновить", search: "Найти", searchPh: "Имя, телефон, должность…",
       empty: "Пока ничего нет.", nothingFound: "Никого не найдено.", error: "Произошла ошибка",
       approve: "Подтвердить", reject: "Отклонить", send: "Отправить", cancel: "Отменить",
+      efFilters: "Фильтры", efAll: "Все", efBranch: "🏢 Филиал", efRole: "💼 Должность",
+      efStatus: "🏷 Статус", efUniform: "👕 Форма", efDiploma: "🎓 Диплом", efClear: "↺ Сбросить",
+      efFound: "👥 Найдено: {0}", efRemove: "Убрать фильтр",
       reasonPh: "Укажите причину (будет отправлена сотруднику)", reasonReq: "Укажите причину.",
       done: "Готово ✅", approved: "Подтверждено ✅", rejected: "Отклонено", sent: "Отправлено ✅",
       saved: "Сохранено ✅", handledRefresh: "Список обновлён.", allBranches: "Все филиалы",
@@ -535,6 +541,66 @@
   function empList(box, list, onClick) {
     if (!list.length) return add(box, emptyEl(T("nothingFound")));
     add(box, h("div", { class: "list" }, ...list.map((e) => empRow(e, () => onClick(e)))));
+  }
+
+  // ---------------- 🔎 XODIM QIDIRUVI + FILTRLAR (botdagi «🔍 Xodim qidirish» kabi) ----------------
+  // Ism / telefon / lavozim matni + filial, lavozim (rol), maqom, forma, diplom.
+  const EF_KEYS = ["branch_id", "role", "status", "uniform", "diploma"];
+  const EF_LIMIT = 200;   // server shu sondan ko'pini qaytarmaydi
+  let EF_OPTS = null;
+  async function empSearch(box, { path, stateKey, onPick }) {
+    const st = STATE[stateKey] || (STATE[stateKey] = { q: "" });
+    const o = EF_OPTS || (EF_OPTS = await api("GET", "/employee-filters"));
+    const results = h("div");
+    const defs = [
+      ["branch_id", T("efBranch"), [["0", T("noBranch")], ...o.branches.map((b) => [String(b.id), b.name])]],
+      ["role", T("efRole"), o.roles.map((x) => [x.value, x.label])],
+      ["status", T("efStatus"), o.statuses.map((x) => [x.value, x.label])],
+      ["uniform", T("efUniform"), o.uniforms.map((x) => [x.value, x.label])],
+      ["diploma", T("efDiploma"), o.diplomas.map((x) => [x.value, x.label])],
+    ];
+    const labelOf = (key, value) => {
+      const d = defs.find(([k]) => k === key);
+      const hit = d && d[2].find(([v]) => v === String(value));
+      return hit ? hit[1] : String(value);
+    };
+    const sels = {};
+    const grid = h("div", { class: "ef-grid" }, ...defs.map(([key, label, items]) => {
+      const el = G().select([["", T("efAll")], ...items], st[key] || "");
+      el.addEventListener("change", () => { st[key] = el.value; sync(); run(); });
+      sels[key] = el;
+      return h("label", { class: "ef-f" }, h("span", null, label), el);
+    }));
+    const setAll = (value) => EF_KEYS.forEach((k) => { st[k] = value; if (sels[k]) sels[k].value = value; });
+    const panel = h("div", { class: "ef-panel", hidden: true }, grid,
+      h("button", { class: "btn ghost sm", type: "button", onclick: () => { setAll(""); sync(); run(); } }, T("efClear")));
+    const toggle = h("button", { class: "btn secondary sm ef-toggle", type: "button", "aria-expanded": "false",
+      onclick: () => { panel.hidden = !panel.hidden; toggle.setAttribute("aria-expanded", String(!panel.hidden)); } });
+    const chips = h("div", { class: "ef-chips" });
+    const bar = h("div", { class: "ef-bar" }, toggle, chips);
+    function sync() {
+      const active = EF_KEYS.filter((k) => st[k]);
+      toggle.textContent = `⚙️ ${T("efFilters")}${active.length ? ` · ${active.length}` : ""}`;
+      toggle.classList.toggle("on", active.length > 0);
+      fill(chips, ...active.map((k) => h("button", { class: "ef-chip", type: "button",
+        "aria-label": `${T("efRemove")}: ${labelOf(k, st[k])}`,
+        onclick: () => { st[k] = ""; sels[k].value = ""; sync(); run(); } }, labelOf(k, st[k]), h("span", { "aria-hidden": "true" }, "×"))));
+    }
+    async function run() {
+      skeleton(results, 2);
+      try {
+        const params = { q: st.q };
+        EF_KEYS.forEach((k) => { if (st[k]) params[k] = st[k]; });
+        const list = await api("GET", `${path}${qs(params)}`);
+        fill(results);
+        if (list.length) add(results, h("div", { class: "hint ef-count" },
+          T("efFound", list.length >= EF_LIMIT ? `${EF_LIMIT}+` : list.length)));
+        empList(results, list, (e) => onPick(e, results));
+      } catch (e) { fill(results, notice(e.message)); }
+    }
+    fill(box, searchBar(st.q, (v) => { st.q = v; run(); }), bar, panel, results);
+    sync();
+    await run();
   }
 
   // ---------------- FORMA BLOKLARI (ariza, sinov, oylik, texnik) ----------------
@@ -1287,21 +1353,8 @@
 
   async function hrStaff(box, _home, opts = {}) {
     const ret = opts.ret || "#/hr/staff";
-    const st = STATE.staff || (STATE.staff = { q: "", branch: "" });
-    const sel = branchSelect(HR.branches.length ? HR.branches : (await api("GET", "/hr/employee-options")).branches, st.branch);
-    const results = h("div");
-    const run = async () => {
-      st.branch = sel.value;
-      skeleton(results, 2);
-      try {
-        const list = await api("GET", `/hr/employees${qs({ q: st.q, branch_id: st.branch })}`);
-        fill(results);
-        empList(results, list, (e) => { STATE.ret = ret; G().go(`#/hr/emp/${e.user_id}`); });
-      } catch (e) { fill(results, notice(e.message)); }
-    };
-    sel.addEventListener("change", run);
-    fill(box, searchBar(st.q, (v) => { st.q = v; run(); }), sel, h("div", { style: "height:10px" }), results);
-    await run();
+    await empSearch(box, { path: "/hr/employees", stateKey: "staff",
+      onPick: (e) => { STATE.ret = ret; G().go(`#/hr/emp/${e.user_id}`); } });
   }
 
   async function hrEmployee(uid) {
@@ -1424,18 +1477,8 @@
   }
 
   async function finSalary(box) {
-    const st = STATE.sal || (STATE.sal = { q: "" });
-    const results = h("div");
-    const run = async () => {
-      skeleton(results, 2);
-      try {
-        const list = await api("GET", `/finance/employees${qs({ q: st.q })}`);
-        fill(results);
-        empList(results, list, (e) => salaryCard(results, e.user_id));
-      } catch (e) { fill(results, notice(e.message)); }
-    };
-    fill(box, searchBar(st.q, (v) => { st.q = v; run(); }), results);
-    await run();
+    await empSearch(box, { path: "/finance/employees", stateKey: "sal",
+      onPick: (e, results) => salaryCard(results, e.user_id) });
   }
   async function salaryCard(box, uid) {
     skeleton(box, 2);
@@ -1545,18 +1588,8 @@
   }
 
   async function dirStaff(box) {
-    const st = STATE.dstaff || (STATE.dstaff = { q: "" });
-    const results = h("div");
-    const run = async () => {
-      skeleton(results, 2);
-      try {
-        const list = await api("GET", `/director/employees${qs({ q: st.q })}`);
-        fill(results);
-        empList(results, list, (e) => G().go(`#/director/emp/${e.user_id}`));
-      } catch (e) { fill(results, notice(e.message)); }
-    };
-    fill(box, searchBar(st.q, (v) => { st.q = v; run(); }), results);
-    await run();
+    await empSearch(box, { path: "/director/employees", stateKey: "dstaff",
+      onPick: (e) => G().go(`#/director/emp/${e.user_id}`) });
   }
 
   async function dirEmployee(uid) {

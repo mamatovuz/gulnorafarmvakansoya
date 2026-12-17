@@ -33,6 +33,12 @@
       shReset: "↩️ Standart smenalar", shResetQ: "Smenalar standart holatga qaytarilsinmi?",
       shDelQ: "«{0}» smenasi o'chirilsinmi?", shNeedHour: "Har smenaga kamida bitta ish vaqti kiriting.",
       shNew: "Yangi smena", hourBad: "Vaqtni «08:00 - 17:00» ko'rinishida yozing.",
+      shFrom: "🕗 Boshlanishi (dan)", shTo: "🕔 Tugashi (gacha)", shUpdHour: "✔️ O'zgartirish",
+      shCancel: "Bekor qilish", hourPick: "Boshlanish va tugash vaqtini tanlang.",
+      hourSame: "Boshlanish va tugash vaqti bir xil bo'lmasin.",
+      shTimeHint: "Vaqtni bosing — soat tanlagich ochiladi (masalan 12:00). Tayyor vaqtni o'zgartirish uchun ustiga bosing.",
+      shSyncNote: "💡 Saqlaganingizdan keyin shu smenada ishlaydigan barcha xodimlarning ish vaqti ham avtomatik yangilanadi.",
+      savedSync: "Saqlandi ✅ · {0} ta xodimning ish vaqti yangilandi",
       up: "Yuqoriga", down: "Pastga", del: "O'chirish", needUz: "O'zbekcha matnni kiriting.",
     },
     ru: {
@@ -57,6 +63,12 @@
       shReset: "↩️ Стандартные смены", shResetQ: "Вернуть стандартные смены?",
       shDelQ: "Удалить смену «{0}»?", shNeedHour: "Укажите хотя бы одно время для каждой смены.",
       shNew: "Новая смена", hourBad: "Укажите время в виде «08:00 - 17:00».",
+      shFrom: "🕗 Начало (с)", shTo: "🕔 Конец (до)", shUpdHour: "✔️ Изменить",
+      shCancel: "Отмена", hourPick: "Выберите время начала и конца.",
+      hourSame: "Время начала и конца не должно совпадать.",
+      shTimeHint: "Нажмите на время — откроется выбор часов (например 12:00). Чтобы изменить готовое время, нажмите на него.",
+      shSyncNote: "💡 После сохранения время работы всех сотрудников этой смены обновится автоматически.",
+      savedSync: "Сохранено ✅ · обновлено время работы у {0} сотрудников",
       up: "Выше", down: "Ниже", del: "Удалить", needUz: "Введите текст на узбекском.",
     },
   };
@@ -74,7 +86,12 @@
   const ST = { tab: "apply" };
   const firstLine = (s) => String(s || "").split("\n").find((x) => x.trim()) || "";
   // «8-17», «08:00-17:00», «8:00 – 17:00» → tekshiruv serverda (norm_hours); bu yerda faqat qo'pol filtr
-  const HOUR_RE = /^\s*\d{1,2}(?::\d{2})?\s*[-–—]\s*\d{1,2}(?::\d{2})?\s*$/;
+  // «8:00» / «08:00» → «08:00» (type=time qiymati); noto'g'ri — ""
+  const hhmm = (v) => {
+    const m = /^\s*(\d{1,2})[:.](\d{2})/.exec(String(v || ""));
+    if (!m || +m[1] > 23 || +m[2] > 59) return "";
+    return `${m[1].padStart(2, "0")}:${m[2]}`;
+  };
 
   async function load() { return api("GET", "/form-config"); }
 
@@ -220,25 +237,46 @@
       el.addEventListener("input", () => { s[lang] = el.value; });
       return el;
     };
+    // «dan — gacha» soat tanlagichi (type=time): telefonda faqat raqamli klaviatura
+    // chiqib, «:» yozib bo'lmasligi muammosi yo'q — 12:00 ni bevosita tanlaydi.
+    const timeIn = (label, val) => h("input", { class: "field", type: "time", step: 60,
+                                                value: hhmm(val), "aria-label": label });
     const hoursBox = (s) => {
       const box = h("div", { class: "fc-hours" });
+      let editing = -1;  // ustiga bosilgan (tahrirlanayotgan) vaqt
       const draw = () => {
-        const add = h("input", { class: "field", type: "text", maxlength: 20, placeholder: F("shHoursPh"),
-                                 inputmode: "numeric", "aria-label": F("shHours") });
+        const cur = editing >= 0 ? String(s.hours[editing] || "").split(/\s*[-–—]\s*/) : [];
+        const from = timeIn(F("shFrom"), cur[0]);
+        const to = timeIn(F("shTo"), cur[1]);
         const push = () => {
-          const v = add.value.trim();
-          if (!v) return;
-          if (!HOUR_RE.test(v)) return g.toast(F("hourBad"), true);
-          if (!s.hours.includes(v)) s.hours.push(v);
+          const a = hhmm(from.value), b = hhmm(to.value);
+          if (!a || !b) return g.toast(F("hourPick"), true);
+          if (a === b) return g.toast(F("hourSame"), true);
+          const v = `${a} - ${b}`;
+          const dup = s.hours.indexOf(v);
+          if (editing >= 0) {
+            if (dup >= 0 && dup !== editing) s.hours.splice(editing, 1);
+            else s.hours[editing] = v;
+          } else if (dup < 0) s.hours.push(v);
+          editing = -1;
           draw();
         };
-        add.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); push(); } });
         u.fill(box,
-          h("div", { class: "fc-chips" }, ...s.hours.map((hr, i) => h("span", { class: "fc-chip" }, `⏰ ${hr}`,
+          h("div", { class: "fc-chips" }, ...s.hours.map((hr, i) => h("span", { class: "fc-chip" + (i === editing ? " on" : "") },
+            h("button", { class: "fc-chip-t", type: "button", "aria-label": `${F("shUpdHour")}: ${hr}`,
+                          onclick: () => { editing = i; draw(); } }, `⏰ ${hr}`),
             h("button", { class: "fc-chip-x", type: "button", "aria-label": F("del"),
-                          onclick: () => { s.hours.splice(i, 1); draw(); } }, "×")))),
-          h("div", { class: "fc-add" }, add,
-            h("button", { class: "btn secondary sm", type: "button", onclick: push }, F("shAddHour"))));
+                          onclick: () => { s.hours.splice(i, 1); if (editing === i) editing = -1; draw(); } }, "×")))),
+          h("div", { class: "fc-time" },
+            h("label", { class: "fc-time-f" }, h("span", null, F("shFrom")), from),
+            h("span", { class: "fc-time-sep", "aria-hidden": "true" }, "—"),
+            h("label", { class: "fc-time-f" }, h("span", null, F("shTo")), to)),
+          h("div", { class: "fc-add" },
+            h("button", { class: "btn secondary sm", type: "button", onclick: push },
+              editing >= 0 ? F("shUpdHour") : F("shAddHour")),
+            editing >= 0 ? h("button", { class: "btn ghost sm", type: "button",
+                                         onclick: () => { editing = -1; draw(); } }, F("shCancel")) : null),
+          h("div", { class: "hint" }, F("shTimeHint")));
       };
       draw();
       return box;
@@ -255,7 +293,9 @@
         g.group(F("shHours"), hoursBox(s)))));
     };
     redraw();
-    u.fill(wrap, h("h2", null, F("shTitle")), h("div", { class: "hint" }, F("shIntro")), itemsBox,
+    const synced = (d) => (d && d.employees_updated ? F("savedSync", d.employees_updated) : F("saved"));
+    u.fill(wrap, h("h2", null, F("shTitle")), h("div", { class: "hint" }, F("shIntro")),
+      h("div", { class: "notice ok" }, F("shSyncNote")), itemsBox,
       shifts.length < 8 ? h("button", { class: "btn ghost sm", type: "button", onclick: () => {
         if (shifts.length >= 8) return;
         shifts.push({ uz: "", ru: "", hours: [] }); redraw();
@@ -265,9 +305,10 @@
           if (shifts.some((s) => !String(s.uz || "").trim())) throw new Error(F("needUz"));
           if (shifts.some((s) => !s.hours.length)) throw new Error(F("shNeedHour"));
           return api("PUT", "/form-config/shifts", { shifts });
-        }, { ok: F("saved"), after: again }),
+        }, { ok: synced, after: again }),
         m.shifts_custom ? u.act(F("shReset"), "secondary", () => api("DELETE", "/form-config/shifts"),
-          { confirm: F("shResetQ"), ok: F("resetOk"), after: again }) : null));
+          { confirm: F("shResetQ"), ok: (d) => (d && d.employees_updated ? F("savedSync", d.employees_updated)
+                                                                       : F("resetOk")), after: again }) : null));
     return wrap;
   }
 

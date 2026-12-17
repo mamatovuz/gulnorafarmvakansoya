@@ -32,7 +32,8 @@ def _pool_item(r, match=None, invite=None):
         "created_at": r.get("created_at"), "favorite": bool(r.get("favorite")),
         "score": r.get("score"), "verdict": r.get("verdict"),
         "verdict_label": VERDICT_LABELS.get(r.get("verdict")),
-        "summary": (report or {}).get("summary") or None,
+        # Ro'yxatda bitta qisqa gap: AI ning asosiy xulosasi (eski hisobotlarda — summary)
+        "summary": (report or {}).get("headline") or (report or {}).get("summary") or None,
         "match": match, "invite": invite, "has_tg": bool(r.get("applicant_tg")),
     }
 

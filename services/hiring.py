@@ -651,7 +651,8 @@ async def _send_file(bot, chat_id, file_id, caption):
 
 
 async def _docs_access(user, profile):
-    """Pasport/diplom maxfiy: HR, admin, direktor (o'z filiallari), rahbar (o'z filiali)."""
+    """Pasport/diplom maxfiy: HR, admin, direktor (admin kabi — barcha filiallar,
+    `director.branch_scope`), rahbar (faqat o'z filiali)."""
     role = (user or {}).get("role")
     if role not in DOCS_ROLES:
         raise ActionError("forbidden", "⛔ Ruxsat yo'q.")

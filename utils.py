@@ -1158,6 +1158,44 @@ async def broadcast(bot: Bot, tg_ids, message):
     return ok, fail
 
 
+def short_fio(full_name):
+    """«Мусаев Собиржон Алишерович» → «Мусаев С.» (familiya to'liq + ism bosh harfi).
+    Bitta so'zli ism o'zgarmaydi; bo'sh — ""."""
+    parts = str(full_name or "").split()
+    if not parts:
+        return ""
+    if len(parts) == 1:
+        return parts[0]
+    first = next((ch for ch in parts[1] if ch.isalpha()), "")
+    return f"{parts[0]} {first.upper()}." if first else f"{parts[0]} {parts[1]}"
+
+
+_FILIAL_SUFFIX_RE = re.compile(r"\s+(?:filiali|filial|филиали|филиал)\s*$", re.IGNORECASE)
+_FILIAL_PREFIX_RE = re.compile(r"^\s*(?:filial|филиал)\s+", re.IGNORECASE)
+
+
+def branch_short(name):
+    """«Chilonzor filiali» → «Chilonzor f.», «Филиал Чиланзар» → «Чиланзар ф.».
+    «filial» so'zi bo'lmagan nom (Bosh ofis, Sklad) o'zgarmaydi."""
+    name = " ".join(str(name or "").split())
+    if not name:
+        return ""
+    if _FILIAL_SUFFIX_RE.search(name):
+        base = _FILIAL_SUFFIX_RE.sub("", name)
+        return f"{base} {'ф' if re.search('[а-яё]', base, re.I) else 'f'}."
+    if _FILIAL_PREFIX_RE.search(name):
+        base = _FILIAL_PREFIX_RE.sub("", name)
+        return f"{base} {'ф' if re.search('[а-яё]', base, re.I) else 'f'}."
+    return name
+
+
+def person_label(full_name, branch_name=None, fallback=""):
+    """Ro'yxatlar uchun qisqa yozuv: «Мусаев С. — Chilonzor f.» (HTML-xavfsiz)."""
+    who = short_fio(full_name) or str(fallback or "")
+    br = branch_short(branch_name)
+    return html.escape(f"{who} — {br}" if br else who, quote=False)
+
+
 async def broadcast_trust(bot: Bot, recipients, message, notice_id):
     """«Ishonch xabari» ni yuboradi: har bir qabul qiluvchiga xabar nusxasi
     «✅ Ko'rib chiqdim» tugmasi bilan boradi va yozib qo'yiladi.

@@ -377,7 +377,10 @@ def shift_lines(lang=None):
 
 
 async def set_shifts(shifts, actor=None):
-    """Xodim smenalarini to'liq almashtiradi: [{id?, uz, ru?, hours: [...]}, ...]."""
+    """Xodim smenalarini to'liq almashtiradi: [{id?, uz, ru?, hours: [...]}, ...].
+
+    Smena nomi yoki ish vaqti o'zgarsa — shu smenadagi xodimlarning ish vaqti ham
+    yangilanadi. {"shifts": [...], "updated": ish vaqti yangilangan xodimlar soni}."""
     if not isinstance(shifts, (list, tuple)) or not shifts:
         raise Invalid("Kamida bitta smena bo'lishi kerak.")
     if len(shifts) > MAX_SHIFTS:
@@ -415,15 +418,118 @@ async def set_shifts(shifts, actor=None):
         out.append({"id": oid, "uz": uz, "ru": ru, "hours": hours})
     _check_labels(out, "smenalar")
     cfg = await _read_db()
+    old = [dict(s) for s in (cfg.get("staff_shifts") or DEFAULT_STAFF_SHIFTS)]
     cfg["staff_shifts"] = None if out == [dict(s) for s in DEFAULT_STAFF_SHIFTS] else out
     await _save(cfg, actor, f"smenalar: {len(out)} ta")
-    return out
+    updated = await _sync_employee_hours(old, out)
+    return {"shifts": out, "updated": updated}
 
 
 async def reset_shifts(actor=None):
+    """Standart smenalarga qaytaradi; xodimlar ish vaqti ham shunga moslanadi.
+    Ish vaqti yangilangan xodimlar soni qaytadi."""
     cfg = await _read_db()
+    old = [dict(s) for s in (cfg.get("staff_shifts") or DEFAULT_STAFF_SHIFTS)]
     cfg.pop("staff_shifts", None)
     await _save(cfg, actor, "smenalar: standart")
+    return await _sync_employee_hours(old, [dict(s) for s in DEFAULT_STAFF_SHIFTS])
+
+
+# ---------- smena o'zgarsa — xodimlar ish vaqti ham o'zgaradi ----------
+def _hours_map(old_hours, new_hours):
+    """Bitta smenaning eski → yangi vaqtlari. O'chirilgan vaqt yangi qo'shilgan
+    vaqtga tartib bo'yicha mos keladi (1-o'chirilgan → 1-qo'shilgan). Qo'shilgan
+    vaqt yo'q, lekin smenada bitta vaqt qolgan bo'lsa — o'shanga."""
+    out = {h: h for h in old_hours if h in new_hours}
+    removed = [h for h in old_hours if h not in new_hours]
+    added = [h for h in new_hours if h not in old_hours]
+    for k, h in enumerate(removed):
+        if added:
+            out[h] = added[min(k, len(added) - 1)]
+        elif len(new_hours) == 1:
+            out[h] = new_hours[0]
+    return out
+
+
+def shift_remap(old_items, new_items):
+    """Eski va yangi smenalardan xodim ish vaqtini o'zgartiruvchi funksiya yasaydi.
+
+    Xodim ish vaqti bazada «{smena} · HH:MM - HH:MM» yoki faqat «HH:MM - HH:MM».
+    Smenalar id bo'yicha taqqoslanadi: nomi o'zgarsa — yangi nom, vaqti o'zgarsa —
+    yangi vaqt. Smena nomisiz yozilgan vaqt faqat bir ma'noli bo'lsa (shu vaqt bor
+    barcha smenalarda bir xil o'zgargan bo'lsa) yangilanadi. Funksiya
+    `remap(work_hours, shift)` → yangi qiymat yoki None (o'zgarmaydi)."""
+    def hours_of(item):
+        return [norm_hours(h) or str(h) for h in (item.get("hours") or [])]
+
+    defaults = {d["id"]: d for d in DEFAULT_STAFF_SHIFTS}
+    new_by_id = {s.get("id"): s for s in new_items}
+    rules, late, plain = {}, [], {}
+    for o in old_items:
+        old_hours = hours_of(o)
+        n = new_by_id.get(o.get("id"))
+        if not n:  # smena o'chirildi — uning vaqtlari noaniq bo'lib qoladi
+            for h in old_hours:
+                plain.setdefault(h, set()).add(None)
+            continue
+        hmap = _hours_map(old_hours, hours_of(n))
+        for h in old_hours:
+            plain.setdefault(h, set()).add(hmap.get(h))
+        rule = (n["uz"], hmap, n["uz"] != o.get("uz"))
+        for name in (o.get("uz"), o.get("ru")):
+            if name:
+                rules.setdefault(name, rule)
+        d = defaults.get(o.get("id"))
+        if d:  # tahrirdan oldingi standart nom bilan yozilganlar ham topilsin
+            late += [(d["uz"], rule), (d["ru"], rule)]
+    for name, rule in late:
+        rules.setdefault(name, rule)
+    plain_map = {}
+    for h, targets in plain.items():
+        if len(targets) == 1:
+            (target,) = targets
+            if target and target != h:
+                plain_map[h] = target
+
+    def remap(work_hours, shift=None):
+        wh = str(work_hours or "").strip()
+        if not wh:
+            return None
+        if " · " in wh:
+            name, hrs = (p.strip() for p in wh.rsplit(" · ", 1))
+        else:
+            name, hrs = "", wh
+        nh = norm_hours(hrs)
+        rule = rules.get(name) if name else rules.get(str(shift or "").strip())
+        if rule:
+            new_name, hmap, renamed = rule
+            mapped = hmap.get(nh) if nh else None
+            new_hrs = mapped if mapped and mapped != nh else hrs
+            if not name:
+                new = new_hrs
+            elif renamed or new_hrs != hrs:
+                new = f"{new_name} · {new_hrs}"
+            else:  # smena o'zgarmagan — eski (masalan ruscha) yozuvga tegilmaydi
+                return None
+        elif not name and nh in plain_map:
+            new = plain_map[nh]
+        else:
+            return None
+        return new if new != wh else None
+
+    return remap
+
+
+async def _sync_employee_hours(old_items, new_items):
+    """Smenalar saqlangandan keyin xodimlar ish vaqtini moslaydi (soni qaytadi)."""
+    from database import queries as q
+    if [dict(s) for s in old_items] == [dict(s) for s in new_items]:
+        return 0
+    try:
+        return await q.remap_work_hours(shift_remap(old_items, new_items))
+    except Exception:
+        logger.exception("Smena o'zgargandan keyin xodimlar ish vaqtini yangilab bo'lmadi")
+        return 0
 
 
 # ================= MUHARRIR MODELI (bot + Mini App) =================

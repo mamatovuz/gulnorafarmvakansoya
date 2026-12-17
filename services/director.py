@@ -57,17 +57,17 @@ async def branches():
 
 
 # ================= 👥 XODIMLAR =================
-async def search(user, text=None, branch_id=None, role=None):
-    from services.hr_panel import employee_brief
+async def search(user, text=None, branch_id=None, role=None, status=None, uniform=None,
+                 diploma=None):
+    """Direktor qidiruvi — HR bilan bir xil filtrlar (`branch_id=0` — filialsizlar)."""
+    from services.hr_panel import search_employees
     scope = await branch_scope(user)
     if scope is not None:
         if branch_id and int(branch_id) != scope:
             raise ActionError("forbidden", "Bu filial sizga tegishli emas.")
         branch_id = scope
-    rows = await q.search_employees(text=(text or "").strip()[:100] or None,
-                                    role=role or None, branch_id=branch_id or None,
-                                    limit=100)
-    return [employee_brief(p) for p in rows]
+    return await search_employees(text, branch_id=branch_id, role=role, status=status,
+                                  uniform=uniform, diploma=diploma)
 
 
 async def profile(user, uid):

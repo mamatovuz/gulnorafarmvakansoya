@@ -29,6 +29,10 @@
       aiStrengths: "Kuchli tomonlari", aiRisks: "Xavfli tomonlari", aiContra: "Qarama-qarshiliklar",
       aiQuestions: "Suhbatda so'rang", aiTranscript: "Yozishma ({0} ta javob)", aiResume: "Rezyume",
       aiManip: "Nomzod baholashga ta'sir qilishga urindi — e'tibor bering.",
+      aiMore: "Batafsil: mezonlar va savollar", aiConf: "Ma'lumot: {0}", aiOff: "Nomzod {0} marta mavzudan chetga chiqdi.",
+      aiOffTag: "mavzudan tashqari",
+      rec_trial: "🧪 Sinovga olish mumkin", rec_invite: "📞 Suhbatga chaqiring", rec_clarify: "❓ Avval aniqlang", rec_reject: "⛔ Mos emas",
+      conf_high: "yetarli", conf_medium: "o'rtacha", conf_low: "kam",
       aiFb: "AI to'g'ri baholadimi?", aiFbYes: "👍 Ha", aiFbNo: "👎 Yo'q", aiFbThanks: "Rahmat — fikringiz saqlandi.",
       aiErr: "Oxirgi urinishda xato: {0}", aiModel: "{0} · {1}", aiVoice: "ovozli",
       vStrong: "🔥 Kuchli", vPossible: "🤔 Ko'rib chiqsa bo'ladi", vWeak: "⚠️ Zaif",
@@ -109,6 +113,10 @@
       aiStrengths: "Сильные стороны", aiRisks: "Риски", aiContra: "Противоречия",
       aiQuestions: "Спросите на собеседовании", aiTranscript: "Переписка ({0} ответов)", aiResume: "Резюме",
       aiManip: "Кандидат пытался повлиять на оценку — обратите внимание.",
+      aiMore: "Подробнее: критерии и вопросы", aiConf: "Данных: {0}", aiOff: "Кандидат {0} раз уходил от темы.",
+      aiOffTag: "не по теме",
+      rec_trial: "🧪 Можно взять на испытание", rec_invite: "📞 Пригласите на собеседование", rec_clarify: "❓ Сначала уточните", rec_reject: "⛔ Не подходит",
+      conf_high: "достаточно", conf_medium: "средне", conf_low: "мало",
       aiFb: "AI оценил верно?", aiFbYes: "👍 Да", aiFbNo: "👎 Нет", aiFbThanks: "Спасибо — отзыв сохранён.",
       aiErr: "Ошибка последней попытки: {0}", aiModel: "{0} · {1}", aiVoice: "голосом",
       vStrong: "🔥 Сильный", vPossible: "🤔 Можно рассмотреть", vWeak: "⚠️ Слабый",
@@ -206,9 +214,10 @@
       h("div", { class: "ai-bt" }, h("span", { "aria-hidden": "true" }, icon), h("span", null, title)),
       h("ul", null, ...items.map((x) => h("li", null, x))));
   }
-  function bubbles(messages) {
+  const offTag = (m) => m.kind === "off_topic" ? h("span", { class: "b-off" }, A("aiOffTag")) : null;
+  function bubbles(messages, hr) {
     return h("div", { class: "chat" }, ...messages.map((m) => h("div", { class: "bubble " + (m.role === "ai" ? "in" : "out") },
-      h("div", { class: "b-who" }, m.role === "ai" ? A("ivHr") : A("ivYou") + (m.voice ? " · 🎙 " + A("aiVoice") : "")),
+      h("div", { class: "b-who" }, m.role === "ai" ? A("ivHr") : A("ivYou") + (m.voice ? " · 🎙 " + A("aiVoice") : ""), hr ? offTag(m) : null),
       h("div", { class: "b-tx", "data-raw": "1" }, m.text))));
   }
   function busyBtn(label, cls, fn, opts = {}) {
@@ -362,9 +371,9 @@
           h("div", { class: "sec-hint" }, A("aiNone")),
           h("div", { class: "card-actions wrap" }, d.can_invite ? inviteBtn() : null, d.can_evaluate ? evalBtn(A("aiEval")) : null));
       }
-      const answers = (d.messages || []).filter((m) => m.role !== "ai").length;
+      const answers = (d.messages || []).filter((m) => m.role !== "ai" && !m.kind).length;   // savol / mavzudan tashqari — javob emas
       const transcript = d.messages && d.messages.length ? h("details", { class: "ai-tr" },
-        h("summary", null, A("aiTranscript", answers)), bubbles(d.messages)) : null;
+        h("summary", null, A("aiTranscript", answers)), bubbles(d.messages, true)) : null;
       if (d.status !== "evaluated") {
         const text = d.status === "finished" ? A("aiPending") : d.status === "expired" ? d.status_label : A("aiWaiting", d.turns || 0);
         return h("section", { class: "sec ai-sec" }, head(U_.badge(d.status_label, d.status === "expired" ? "off" : "warn")),
@@ -380,7 +389,8 @@
           d.can_evaluate ? evalBtn(A("aiRe"), A("aiReQ")) : null));
     }
   }
-  /** Baholash hisoboti: ball halqasi, xulosa, mezonlar, kuchli/xavfli tomonlar, HR savollari. */
+  /** Baholash hisoboti — ixcham: ball + tavsiya + bir gaplik xulosa, 3 tadan kuchli/xavfli
+   *  tomon; mezonlar, HR savollari va rezyume «Batafsil» ichida (HR telefonda tez o'qiydi). */
   function reportNodes(d) {
     const r = d.report || {};
     const crit = (r.criteria || []).map((c) => {
@@ -392,17 +402,26 @@
         c.evidence ? h("div", { class: "crit-q", "data-raw": "1" }, `«${c.evidence}»`) : null,
         c.comment ? h("div", { class: "crit-c" }, c.comment) : null);
     });
-    return [
-      h("div", { class: "ai-top" }, ring(d.score, d.verdict),
-        h("div", { class: "ai-sum" }, r.summary ? h("p", null, r.summary) : null, h("div", { class: "ai-disc" }, A("aiHint")))),
-      r.manipulation_attempt ? h("div", { class: "notice" }, "🛡 " + A("aiManip")) : null,
+    const head = r.headline || r.summary;   // eski hisobotlarda headline yo'q
+    const more = [
+      r.headline && r.summary ? h("p", { class: "ai-why" }, r.summary) : null,
       crit.length ? h("div", { class: "crits" }, ...crit) : null,
-      bullets("✅", A("aiStrengths"), r.strengths, "good"),
-      bullets("⚠️", A("aiRisks"), r.risks, "bad"),
-      bullets("🔀", A("aiContra"), r.contradictions, "bad"),
       bullets("❓", A("aiQuestions"), r.hr_questions, "ask"),
       r.resume_notes ? h("div", { class: "ai-block" }, h("div", { class: "ai-bt" }, h("span", { "aria-hidden": "true" }, "📄"), h("span", null, A("aiResume"))),
         h("p", null, r.resume_notes)) : null,
+    ].filter(Boolean);
+    return [
+      h("div", { class: "ai-top" }, ring(d.score, d.verdict),
+        h("div", { class: "ai-sum" },
+          r.recommendation ? h("div", { class: "ai-rec " + r.recommendation }, A("rec_" + r.recommendation)) : null,
+          head ? h("p", { class: "ai-head" }, head) : null,
+          h("div", { class: "ai-disc" }, U().join(r.confidence ? A("aiConf", A("conf_" + r.confidence)) : null, A("aiHint"))))),
+      r.manipulation_attempt ? h("div", { class: "notice" }, "🛡 " + A("aiManip")) : null,
+      d.offtopic ? h("div", { class: "notice" }, "💬 " + A("aiOff", d.offtopic)) : null,
+      bullets("✅", A("aiStrengths"), r.strengths, "good"),
+      bullets("⚠️", A("aiRisks"), r.risks, "bad"),
+      bullets("🔀", A("aiContra"), r.contradictions, "bad"),
+      more.length ? h("details", { class: "ai-more" }, h("summary", null, A("aiMore")), ...more) : null,
     ].filter(Boolean);
   }
   /** «AI to'g'ri baholadimi?» 👍/👎 — aniqlik statistikasi uchun. */
@@ -537,7 +556,7 @@
   function msgBubble(m, name) {
     const ai_ = m.role === "ai";
     return h("div", { class: "bubble " + (ai_ ? "out ai" : "in") },
-      h("div", { class: "b-who" }, ai_ ? A("chAiWho") : U().join(name, m.voice ? "🎙 " + A("chVoice") : null)),
+      h("div", { class: "b-who" }, ai_ ? A("chAiWho") : U().join(name, m.voice ? "🎙 " + A("chVoice") : null), offTag(m)),
       h("div", { class: "b-tx", "data-raw": "1" }, m.text),
       h("div", { class: "b-foot" }, h("span", { class: "b-time" }, hm(m.at))));
   }

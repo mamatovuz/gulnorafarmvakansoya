@@ -18,7 +18,10 @@ from states import (
     RejectTemplateForm, DismissedForm, ProbationExtendForm,
 )
 import keyboards as kb
+import html as _html
+
 from utils import parse_money, fmt_money
+from utils import person_label
 from utils import (
     vacancy_text, safe_send, broadcast, employee_profile_text,
     send_employee_profile,
@@ -3148,29 +3151,44 @@ async def trust_stats_detail(call: CallbackQuery):
     unseen = [r for r in readers if not r.get("seen")]
     pct = round(len(seen) * 100 / total) if total else 0
 
+    def esc(v):
+        return _html.escape(str(v), quote=False)
+
     lines = [
         "📊 <b>Ishonch xabari statistikasi</b>\n",
-        f"📝 <b>Xabar:</b> {notice.get('title') or '-'}",
-        f"🎯 <b>Qabul qiluvchilar:</b> {notice.get('target_label') or '-'}",
-        f"👤 <b>Yuborgan:</b> {notice.get('sender_name') or '-'}",
+        f"📝 <b>Xabar:</b> {esc(notice.get('title') or '-')}",
+        f"🎯 <b>Qabul qiluvchilar:</b> {esc(notice.get('target_label') or '-')}",
+        f"👤 <b>Yuborgan:</b> {esc(notice.get('sender_name') or '-')}",
         f"🕒 {notice.get('created_at') or '-'}",
         "━━━━━━━━━━━━",
         f"📨 <b>Yetkazildi:</b> {total} ta",
         f"✅ <b>Ko'rib chiqdi:</b> {len(seen)} ta ({pct}%)",
         f"⌛ <b>Hali ko'rmagan:</b> {len(unseen)} ta",
     ]
+
+    def who(r):
+        # «Мусаев С. — Chilonzor f.»; ismi umuman noma'lum bo'lsa — ID
+        return person_label(r.get("full_name"), r.get("branch_name"),
+                            fallback=f"ID {r.get('chat_id')}")
+
     if seen:
         lines.append("\n✅ <b>Ko'rib chiqqanlar:</b>")
-        for r in seen[:30]:
-            nm = r.get("full_name") or f"ID {r.get('chat_id')}"
+        for i, r in enumerate(seen, 1):
             at = (r.get("seen_at") or "")[11:16]
-            lines.append(f"   • {nm}" + (f" ({at})" if at else ""))
+            lines.append(f"{i}. {who(r)}" + (f" ({at})" if at else ""))
     if unseen:
         lines.append("\n⌛ <b>Hali ko'rmaganlar:</b>")
-        for r in unseen[:30]:
-            nm = r.get("full_name") or f"ID {r.get('chat_id')}"
-            lines.append(f"   • {nm}")
-    await call.message.answer("\n".join(lines))
+        for i, r in enumerate(unseen, 1):
+            lines.append(f"{i}. {who(r)}")
+    # Telegram xabari 4096 belgidan oshmasin — uzun ro'yxat bir nechta xabarga bo'linadi
+    chunk = ""
+    for line in lines:
+        if chunk and len(chunk) + len(line) + 1 > 3900:
+            await call.message.answer(chunk)
+            chunk = ""
+        chunk = f"{chunk}\n{line}" if chunk else line
+    if chunk:
+        await call.message.answer(chunk)
     await call.answer()
 
 

@@ -520,8 +520,9 @@ async def fc_shifts_reset(call: CallbackQuery):
     me = await _guard(call)
     if not me:
         return
-    await fc.reset_shifts(actor=_actor(call.from_user.id, me))
-    await call.answer("↩️ Standart smenalar tiklandi")
+    updated = await fc.reset_shifts(actor=_actor(call.from_user.id, me))
+    await call.answer("↩️ Standart smenalar tiklandi"
+                      + (f" · {updated} ta xodim ish vaqti yangilandi" if updated else ""))
     text, markup = _shifts_view()
     await _show(call, text, markup)
 
@@ -692,8 +693,12 @@ async def _apply_text(ed, value, actor, state: FSMContext, message: Message):
                     s[ed["lang"]] = value
                 else:
                     s["hours"] = value
-        await fc.set_shifts(shifts, actor=actor)
-        return "✅ Smena nomi saqlandi." if t == "sn" else "✅ Ish vaqtlari saqlandi."
+        res = await fc.set_shifts(shifts, actor=actor)
+        done = "✅ Smena nomi saqlandi." if t == "sn" else "✅ Ish vaqtlari saqlandi."
+        if res["updated"]:
+            done += (f"\n👥 Shu smenadagi {res['updated']} ta xodimning ish vaqti "
+                     "ham yangilandi.")
+        return done
     if t == "sa":
         stage = ed.get("stage")
         if stage == "uz":
